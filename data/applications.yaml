@@ -1,0 +1,3 @@
+# Source of truth for every application. Tracked in git on purpose:
+# the history of what was sent where, and when, is the point.
+applications: []

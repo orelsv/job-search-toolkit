@@ -1,0 +1,15 @@
+.env
+.env.local
+*.key
+*.pem
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.uv/
+
+.DS_Store
+
+# Generated application packages — regenerate from source, don't track binaries
+applications/**/*.pdf
