@@ -34,6 +34,9 @@ def _read_scan(path: Path) -> list[dict]:
         raise ValueError(f"{path} has no top-level 'vacancies' key")
     if not isinstance(vacancies, list):
         raise ValueError(f"{path} 'vacancies' must be a list, found {type(vacancies).__name__}")
+    for i, item in enumerate(vacancies):
+        if not isinstance(item, dict):
+            raise ValueError(f"{path} 'vacancies[{i}]' must be a mapping, found {type(item).__name__}")
     return list(vacancies)
 
 

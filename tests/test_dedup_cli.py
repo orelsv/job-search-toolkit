@@ -142,3 +142,36 @@ def test_json_scan_file_is_accepted(tmp_path: Path):
          "--aliases", str(aliases), "--today", "2026-08-07", "--json"]
     )
     assert r.returncode == 0
+
+
+def test_scan_file_vacancies_list_of_scalars_exits_two(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    scan = _write(tmp_path / "scan.yaml", "vacancies:\n  - 1\n  - 2\n")
+    r = _run(
+        ["--scan", str(scan), "--applications", str(apps),
+         "--aliases", str(aliases), "--today", "2026-08-07"]
+    )
+    assert r.returncode == 2
+
+
+def test_scan_file_vacancies_list_with_null_element_exits_two(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    scan = _write(tmp_path / "scan.yaml", "vacancies:\n  - null\n")
+    r = _run(
+        ["--scan", str(scan), "--applications", str(apps),
+         "--aliases", str(aliases), "--today", "2026-08-07"]
+    )
+    assert r.returncode == 2
+
+
+def test_scan_file_empty_vacancies_list_exits_one(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    scan = _write(tmp_path / "scan.yaml", "vacancies: []\n")
+    r = _run(
+        ["--scan", str(scan), "--applications", str(apps),
+         "--aliases", str(aliases), "--today", "2026-08-07"]
+    )
+    assert r.returncode == 1
