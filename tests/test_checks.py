@@ -36,7 +36,7 @@ def test_check_pages_passes_on_match_and_fails_otherwise():
     assert check_pages(1, 1).passed is True
     bad = check_pages(2, 1)
     assert bad.passed is False
-    assert "2" in bad.detail and "1" in bad.detail
+    assert bad.detail == "2 page(s); expected 1"
 
 
 def test_check_text_extractable_fails_on_empty_and_short_text():
@@ -51,7 +51,7 @@ def test_check_word_ratio_catches_the_atsfriendly_inflation_case():
     inflated = " ".join(["word"] * 4429)
     result = check_word_ratio(inflated, html_text)
     assert result.passed is False
-    assert "7.6" in result.detail or "ratio" in result.detail.lower()
+    assert "ratio 7.6" in result.detail
 
 
 def test_check_word_ratio_passes_within_tolerance():
@@ -62,6 +62,55 @@ def test_check_word_ratio_passes_within_tolerance():
 
 def test_check_word_ratio_fails_when_html_has_no_words():
     assert check_word_ratio("some text here", "").passed is False
+
+
+def test_check_word_ratio_accepts_the_exact_low_and_high_bounds():
+    """low and high are inclusive — a ratio landing exactly on either passes."""
+    html_text = " ".join(["word"] * 100)
+
+    # Ratio exactly at low bound (0.8)
+    pdf_text_low = " ".join(["word"] * 80)
+    result_low = check_word_ratio(pdf_text_low, html_text, low=0.8, high=1.2)
+    assert result_low.passed is True
+    assert "ratio 0.8" in result_low.detail
+
+    # Ratio exactly at high bound (1.2)
+    pdf_text_high = " ".join(["word"] * 120)
+    result_high = check_word_ratio(pdf_text_high, html_text, low=0.8, high=1.2)
+    assert result_high.passed is True
+    assert "ratio 1.2" in result_high.detail
+
+
+def test_check_word_ratio_fails_just_outside_the_bounds():
+    """One word past either bound must fail, so the band is not silently wider than declared."""
+    html_text = " ".join(["word"] * 100)
+
+    # Just below low bound: 79 words / 100 = 0.79
+    pdf_text_below = " ".join(["word"] * 79)
+    result_below = check_word_ratio(pdf_text_below, html_text, low=0.8, high=1.2)
+    assert result_below.passed is False
+    assert "ratio 0.8" in result_below.detail
+
+    # Just above high bound: 121 words / 100 = 1.21
+    pdf_text_above = " ".join(["word"] * 121)
+    result_above = check_word_ratio(pdf_text_above, html_text, low=0.8, high=1.2)
+    assert result_above.passed is False
+    assert "ratio 1.2" in result_above.detail
+
+
+def test_check_text_extractable_accepts_exactly_min_chars():
+    """min_chars is inclusive."""
+    exactly_min = "x" * 200
+    result = check_text_extractable(exactly_min, min_chars=200)
+    assert result.passed is True
+    assert "200 characters extracted" in result.detail
+
+
+def test_check_word_ratio_fails_on_a_pdf_with_no_words():
+    """An empty text layer against real HTML content is the ATS-unreadable case."""
+    html_text = " ".join(["word"] * 100)
+    result = check_word_ratio("", html_text)
+    assert result.passed is False
 
 
 def test_check_no_placeholders_finds_unfilled_jinja_and_mustache():
