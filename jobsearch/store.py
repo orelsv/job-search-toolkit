@@ -62,7 +62,7 @@ def load(path: Path) -> list[Application]:
 
 
 def save(path: Path, apps: list[Application]) -> None:
-    """Write applications.yaml, sorted oldest-first by date then company."""
+    """Write applications.yaml, preserving insertion order."""
     rows = []
     for app in apps:
         row: dict[str, object] = {}
