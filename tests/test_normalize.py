@@ -61,3 +61,19 @@ def test_canonical_company_resolves_the_real_case(tmp_path: Path):
 
 def test_missing_alias_file_yields_empty_map(tmp_path: Path):
     assert load_aliases(tmp_path / "absent.yaml") == {}
+
+
+def test_and_between_ordinary_words_is_kept():
+    assert normalize_company("Marks & Spencer") == "marks and spencer"
+
+
+def test_and_does_not_collapse_distinct_companies():
+    assert normalize_company("Marks & Spencer") != normalize_company("Marks Spencer")
+
+
+def test_and_between_legal_suffixes_is_dropped():
+    assert normalize_company("Windkraft GmbH & Co. KG") == "windkraft"
+
+
+def test_leading_and_is_kept():
+    assert normalize_company("And Partners") == "and partners"

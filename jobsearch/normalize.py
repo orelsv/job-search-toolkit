@@ -16,7 +16,7 @@ _LEGAL_SUFFIXES = frozenset(
         "ev", "eg", "ltd", "limited", "plc", "inc", "llc", "lp", "llp",
         "bv", "nv", "sa", "sas", "sarl", "srl", "spa", "oy", "ab", "as",
         "aps", "co", "corp", "corporation", "company", "holding", "group",
-        "gruppe", "and",
+        "gruppe",
     }
 )
 
@@ -41,7 +41,24 @@ def _tokens(text: str) -> list[str]:
 def normalize_company(name: str) -> str:
     """Fold case/diacritics/punctuation and drop legal-form suffixes."""
     tokens = _tokens(name)
-    kept = [t for t in tokens if t not in _LEGAL_SUFFIXES]
+    kept = []
+    for i, t in enumerate(tokens):
+        if t in _LEGAL_SUFFIXES:
+            continue
+        # "and" is only noise inside the "GmbH & Co. KG" idiom, where it sits
+        # between two legal-suffix tokens (e.g. "gmbh and co"). Judged against
+        # ordinary names like "Marks & Spencer" it is real content, so only
+        # drop it when BOTH original neighbours are themselves suffix tokens
+        # — checked against the untouched `tokens` list, not `kept`, so an
+        # already-dropped neighbour can't make a second "and" look eligible.
+        if (
+            t == "and"
+            and 0 < i < len(tokens) - 1
+            and tokens[i - 1] in _LEGAL_SUFFIXES
+            and tokens[i + 1] in _LEGAL_SUFFIXES
+        ):
+            continue
+        kept.append(t)
     # A name made entirely of suffix words (e.g. "AG") keeps its tokens,
     # otherwise it would normalize to the empty string and match everything.
     return " ".join(kept or tokens)
