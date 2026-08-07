@@ -1,0 +1,100 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+SCRIPT = REPO / "scripts" / "dedup.py"
+
+
+def _run(args: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        cwd=REPO,
+    )
+
+
+def _write(p: Path, text: str) -> Path:
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
+def test_exit_zero_and_json_when_something_is_new(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    scan = _write(
+        tmp_path / "scan.yaml",
+        "vacancies:\n  - company: Fresh AG\n    role: SOC Analyst\n",
+    )
+    r = _run(
+        ["--scan", str(scan), "--applications", str(apps),
+         "--aliases", str(aliases), "--today", "2026-08-07", "--json"]
+    )
+    assert r.returncode == 0, r.stderr
+    payload = json.loads(r.stdout)
+    assert payload["counts"] == {"new": 1, "duplicate": 0, "recent_rejection": 0}
+    assert payload["verdicts"][0]["outcome"] == "new"
+
+
+def test_exit_one_when_everything_is_a_duplicate(tmp_path: Path):
+    apps = _write(
+        tmp_path / "apps.yaml",
+        "applications:\n"
+        "  - company: Fabrikam\n"
+        "    role: Junior AI Security Engineer\n"
+        "    status: applied\n"
+        "    date_applied: 2026-07-30\n",
+    )
+    aliases = _write(tmp_path / "aliases.yaml", "groups:\n  - [Fabrikam, Northwind]\n")
+    scan = _write(
+        tmp_path / "scan.yaml",
+        "vacancies:\n  - company: Northwind\n    role: Junior AI Security Engineer\n",
+    )
+    r = _run(
+        ["--scan", str(scan), "--applications", str(apps),
+         "--aliases", str(aliases), "--today", "2026-08-07", "--json"]
+    )
+    assert r.returncode == 1
+    payload = json.loads(r.stdout)
+    assert payload["counts"]["duplicate"] == 1
+
+
+def test_missing_scan_file_exits_two(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    r = _run(["--scan", str(tmp_path / "absent.yaml"), "--applications", str(apps)])
+    assert r.returncode == 2
+    assert "not found" in (r.stderr + r.stdout).lower()
+
+
+def test_human_output_lists_every_verdict(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    scan = _write(
+        tmp_path / "scan.yaml",
+        "vacancies:\n"
+        "  - company: Fresh AG\n    role: SOC Analyst\n"
+        "  - company: Fresh GmbH\n    role: SOC Analyst\n",
+    )
+    r = _run(
+        ["--scan", str(scan), "--applications", str(apps),
+         "--aliases", str(aliases), "--today", "2026-08-07"]
+    )
+    assert r.returncode == 0
+    assert "NEW" in r.stdout
+    assert "DUPLICATE" in r.stdout
+
+
+def test_json_scan_file_is_accepted(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    scan = _write(
+        tmp_path / "scan.json",
+        json.dumps({"vacancies": [{"company": "Fresh AG", "role": "SOC Analyst"}]}),
+    )
+    r = _run(
+        ["--scan", str(scan), "--applications", str(apps),
+         "--aliases", str(aliases), "--today", "2026-08-07", "--json"]
+    )
+    assert r.returncode == 0

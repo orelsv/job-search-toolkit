@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Compare a scan batch against recorded applications.
+
+Exit codes: 0 = at least one new vacancy, 1 = nothing new, 2 = usage/IO error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import yaml  # noqa: E402
+
+from jobsearch.dedup import DEFAULT_REAPPLY_DAYS, classify_all  # noqa: E402
+from jobsearch.normalize import load_aliases  # noqa: E402
+from jobsearch.store import load  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _read_scan(path: Path) -> list[dict]:
+    text = path.read_text(encoding="utf-8")
+    doc = json.loads(text) if path.suffix.lower() == ".json" else yaml.safe_load(text)
+    doc = doc or {}
+    vacancies = doc.get("vacancies")
+    if vacancies is None:
+        raise ValueError(f"{path} has no top-level 'vacancies' key")
+    return list(vacancies)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scan", required=True, type=Path)
+    parser.add_argument("--applications", type=Path, default=REPO / "data" / "applications.yaml")
+    parser.add_argument("--aliases", type=Path, default=REPO / "data" / "aliases.yaml")
+    parser.add_argument("--today", default=date.today().isoformat())
+    parser.add_argument("--reapply-days", type=int, default=DEFAULT_REAPPLY_DAYS)
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    args = parser.parse_args(argv)
+
+    try:
+        candidates = _read_scan(args.scan)
+        existing = load(args.applications)
+        aliases = load_aliases(args.aliases)
+        today = date.fromisoformat(args.today)
+    except FileNotFoundError as exc:
+        print(f"error: file not found: {exc.filename}", file=sys.stderr)
+        return 2
+    except (ValueError, yaml.YAMLError, json.JSONDecodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    verdicts = classify_all(candidates, existing, aliases, today, args.reapply_days)
+    counts = {name: 0 for name in ("new", "duplicate", "recent_rejection")}
+    for verdict in verdicts:
+        counts[verdict.outcome] += 1
+
+    if args.as_json:
+        print(
+            json.dumps(
+                {
+                    "counts": counts,
+                    "verdicts": [
+                        {
+                            "company": v.company,
+                            "role": v.role,
+                            "outcome": v.outcome,
+                            "reason": v.reason,
+                        }
+                        for v in verdicts
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        label = {"new": "NEW", "duplicate": "DUPLICATE", "recent_rejection": "RECENT REJECTION"}
+        for verdict in verdicts:
+            print(f"[{label[verdict.outcome]:>17}] {verdict.company} — {verdict.role}")
+            if verdict.outcome != "new":
+                print(f"{'':>20}{verdict.reason}")
+        print(
+            f"\n{counts['new']} new · {counts['duplicate']} duplicate · "
+            f"{counts['recent_rejection']} recent rejection"
+        )
+
+    return 0 if counts["new"] > 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
