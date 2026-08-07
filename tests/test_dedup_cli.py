@@ -65,7 +65,51 @@ def test_missing_scan_file_exits_two(tmp_path: Path):
     apps = _write(tmp_path / "apps.yaml", "applications: []\n")
     r = _run(["--scan", str(tmp_path / "absent.yaml"), "--applications", str(apps)])
     assert r.returncode == 2
-    assert "not found" in (r.stderr + r.stdout).lower()
+    assert "error: file not found:" in r.stderr
+
+
+def test_scan_file_top_level_list_exits_two(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    scan = _write(tmp_path / "scan.yaml", "- company: Fresh AG\n  role: SOC Analyst\n")
+    r = _run(
+        ["--scan", str(scan), "--applications", str(apps),
+         "--aliases", str(aliases), "--today", "2026-08-07"]
+    )
+    assert r.returncode == 2, r.stdout
+
+
+def test_scan_file_missing_vacancies_key_exits_two(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    scan = _write(tmp_path / "scan.yaml", "not_vacancies: []\n")
+    r = _run(
+        ["--scan", str(scan), "--applications", str(apps),
+         "--aliases", str(aliases), "--today", "2026-08-07"]
+    )
+    assert r.returncode == 2, r.stdout
+
+
+def test_scan_file_malformed_yaml_exits_two(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    scan = _write(tmp_path / "scan.yaml", "vacancies: [unclosed\n")
+    r = _run(
+        ["--scan", str(scan), "--applications", str(apps),
+         "--aliases", str(aliases), "--today", "2026-08-07"]
+    )
+    assert r.returncode == 2, r.stdout
+
+
+def test_scan_file_vacancies_not_a_list_exits_two(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    scan = _write(tmp_path / "scan.yaml", "vacancies: not a list\n")
+    r = _run(
+        ["--scan", str(scan), "--applications", str(apps),
+         "--aliases", str(aliases), "--today", "2026-08-07"]
+    )
+    assert r.returncode == 2, r.stdout
 
 
 def test_human_output_lists_every_verdict(tmp_path: Path):

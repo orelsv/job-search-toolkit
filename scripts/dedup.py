@@ -27,9 +27,13 @@ def _read_scan(path: Path) -> list[dict]:
     text = path.read_text(encoding="utf-8")
     doc = json.loads(text) if path.suffix.lower() == ".json" else yaml.safe_load(text)
     doc = doc or {}
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path} must contain a mapping, found {type(doc).__name__}")
     vacancies = doc.get("vacancies")
     if vacancies is None:
         raise ValueError(f"{path} has no top-level 'vacancies' key")
+    if not isinstance(vacancies, list):
+        raise ValueError(f"{path} 'vacancies' must be a list, found {type(vacancies).__name__}")
     return list(vacancies)
 
 
