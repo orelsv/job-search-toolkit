@@ -1,0 +1,8 @@
+# Company alias groups. The FIRST entry in a group is the canonical name.
+# Every other entry collapses onto it during deduplication.
+#
+# Why this file exists: a recruiter's listing was reviewed as new when the
+# same role had already been applied to directly through the recruiter.
+# Memory alone missed it. The names below are placeholders, not real firms.
+groups:
+  - [Fabrikam, Northwind]
