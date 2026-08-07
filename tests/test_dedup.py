@@ -35,7 +35,7 @@ def test_legal_suffix_difference_still_duplicate():
         {"company": "beispielwerk", "role": "Cyber Security Analyst"},
         existing, ALIASES, TODAY,
     )
-    assert v.outcome in {"duplicate", "recent_rejection"}
+    assert v.outcome == "duplicate"
     assert v.matched is existing[0]
 
 
@@ -50,7 +50,7 @@ def test_alias_group_is_caught_across_names():
     assert v.matched is existing[0]
 
 
-def test_same_company_different_role_is_new_but_reports_the_company():
+def test_recent_rejection_reports_the_company():
     existing = [_app("Litware AG", "System Engineer Entra ID", "rejected", date(2026, 6, 6))]
     v = classify({"company": "Litware AG", "role": "SOC Analyst"}, existing, ALIASES, TODAY)
     assert v.outcome == "recent_rejection"
@@ -105,3 +105,10 @@ def test_candidates_within_the_same_batch_deduplicate_against_each_other():
     ]
     verdicts = classify_all(candidates, [], ALIASES, TODAY)
     assert [v.outcome for v in verdicts] == ["new", "duplicate"]
+
+
+def test_rejection_dated_in_the_future_is_new():
+    """A rejection dated after today must not fire the re-apply window."""
+    existing = [_app("Litware AG", "System Engineer Entra ID", "rejected", date(2026, 12, 1))]
+    v = classify({"company": "Litware AG", "role": "SOC Analyst"}, existing, ALIASES, TODAY)
+    assert v.outcome == "new"
