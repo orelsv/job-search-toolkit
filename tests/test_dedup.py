@@ -40,7 +40,11 @@ def test_legal_suffix_difference_still_duplicate():
 
 
 def test_alias_group_is_caught_across_names():
-    """The real 2026-08-06 miss: Northwind listing == Fabrikam application."""
+    """A recruiter's listing under a second name is the same application.
+
+    This is the case memory alone missed in production; the names here are
+    placeholders, not the real firms.
+    """
     existing = [_app("Fabrikam", "Junior AI Security Engineer", "applied", date(2026, 7, 30))]
     v = classify(
         {"company": "Northwind", "role": "Junior AI Security Engineer"},

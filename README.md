@@ -60,9 +60,12 @@ placeholder template; copy it to `data/profile.yaml` and fill in your own
 values (see `docs/SETUP.md`).
 
 `data/applications.yaml` and `data/aliases.yaml` are tracked on purpose — the
-application history is the point of this repo, and the alias list holds
-company names, not personal data. If your own application history should not
-be public, untrack it before pushing:
+application history is the point of this repo. Note what that means: **an alias
+group records that you applied to one company through another**, and
+`applications.yaml` records every company and date. That is not sensitive in
+itself, but it is a public log of where you applied. Every company name shipped
+here is an invented placeholder for exactly that reason. If your own history
+should not be public, untrack it before pushing:
 
 ```bash
 git rm --cached data/applications.yaml
@@ -72,4 +75,10 @@ git commit -m "chore: untrack application history before publishing"
 
 Nothing in `rules/`, `templates/`, or `skills/` contains personal data by
 default — check your own edits to `rules/skip_rules.yaml` before publishing,
-since its hard blockers may describe your specific circumstances.
+since its hard blockers may describe your specific circumstances (a commute
+radius from your home town, a citizenship you do not hold).
+
+The one thing git makes hard to undo: **removing something already committed
+takes a history rewrite**, not a later deletion. `git rm --cached` stops
+tracking a file from that commit onward and leaves every earlier copy readable
+in the history. Decide what is private before the first push, not after.
