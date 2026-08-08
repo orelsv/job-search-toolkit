@@ -16,16 +16,16 @@ hard_blockers:
   - id: citizenship
     description: "Citizenship of a specific bloc required (NATO/EU) or security clearance"
     rule: "requires_nato_or_eu_citizenship or requires_security_clearance"
-    example: "Aegis Junior SecOps, Frankfurt — NATO-state or Austrian citizenship"
+    example: "Defence-sector SOC role — NATO-state citizenship stated as mandatory"
 
   - id: distance
     description: "On-site or hybrid beyond the commute radius"
     rule: "not remote and distance_km > profile.location.max_commute_km"
-    example: "Fernwerk Nordstadt ~150 km from Musterstadt"
+    example: "On-site role ~150 km away, no remote option offered"
 
   - id: closed
     description: "Posting no longer accepting applications"
-    example: "Baker and Vance, M365 Security Engineer, Hamburg"
+    example: "M365 Security Engineer — posting closed while the package was being prepared"
     # No `rule:` on purpose: this is a human-judgment blocker (read the
     # posting) with no boolean expression to evaluate. Not a missing field.
 

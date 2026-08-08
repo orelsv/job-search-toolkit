@@ -2088,7 +2088,7 @@ git commit -m "feat: record CLI appending applications with a git commit per ent
 
 - [ ] **Step 1: Write `data/profile.yaml`**
 
-Create `~/job_search/data/profile.yaml`:
+Create `~/job_search/data/profile.example.yaml` (copy it to `data/profile.yaml`, which is git-ignored):
 
 ```yaml
 # The search profile. This drives WHICH vacancies are worth reading —
@@ -2097,59 +2097,44 @@ Create `~/job_search/data/profile.yaml`:
 
 name: Your Name
 email: you@example.com
-phone: "+49 000 0000000"
+phone: "+00 000 0000000"
 links:
   github: https://github.com/yourname
   linkedin: https://www.linkedin.com/in/yourname
 
 location:
-  city: Musterstadt
-  country: DE
-  max_commute_km: 80
+  city: Your City
+  country: XX
+  max_commute_km: 0
   remote_ok: true
   relocation_ok: false
 
 work_authorization:
-  citizenship: UA
-  permit: "German residence and work permit"
+  citizenship: XX
+  permit: "Your citizenship (ISO code) / residence permit, if any"
   needs_sponsorship: false
   # Some employers require citizenship of a specific bloc. See skip_rules.
   nato_or_eu_citizen: false
 
 languages:
-  - { code: de, level: B2, certified_level: B1 }
+  - { code: xx, level: B2, certified_level: B1 }
   - { code: en, level: C1, certified_level: B2 }
-  - { code: uk, level: native }
+  - { code: xx, level: native }
 
 experience:
   commercial_security_years: 0
-  adjacent_years: 8   # operations lead, non-security
+  adjacent_years: 0   # years in an adjacent, non-security field
   target_seniority: [junior, trainee, werkstudent, praktikum]
 
 certifications:
-  - { name: AZ-900, date: 2026-05 }
-  - { name: SC-900, date: 2026-06 }
-  - { name: CompTIA Security+ ce, date: 2026 }
-  - { name: CompTIA Tech+, date: 2026 }
-planned_certifications: [PECB ISO 27001 Foundation, SC-300, HTB CDSA, SC-200]
+  - { name: "", date: "2026-01-01" }
+planned_certifications: []
 
 target_roles:
-  - SOC Analyst
-  - Cloud Security Analyst
-  - Cyber Security Analyst
-  - Security Engineer
-  - IT Security Engineer
-  - GRC / ISMS Analyst
+  - Your Target Role
 
 stack:
-  - Microsoft Sentinel
-  - Microsoft Defender
-  - Entra ID
-  - Azure
-  - Terraform
-  - KQL
-  - Python
-  - ISO 27001
+  - Your Stack Item
 ```
 
 - [ ] **Step 2: Write `rules/skip_rules.yaml`**
@@ -2175,19 +2160,23 @@ hard_blockers:
   - id: citizenship
     description: "Citizenship of a specific bloc required (NATO/EU) or security clearance"
     rule: "requires_nato_or_eu_citizenship or requires_security_clearance"
-    example: "Aegis Junior SecOps, Frankfurt — NATO-state or Austrian citizenship"
+    example: "Defence-sector SOC role — NATO-state citizenship stated as mandatory"
 
   - id: distance
     description: "On-site or hybrid beyond the commute radius"
     rule: "not remote and distance_km > profile.location.max_commute_km"
-    example: "Fernwerk Nordstadt ~150 km from Musterstadt"
+    example: "On-site role ~150 km away, no remote option offered"
 
   - id: closed
     description: "Posting no longer accepting applications"
-    example: "Baker and Vance, M365 Security Engineer, Hamburg"
+    example: "M365 Security Engineer — posting closed while the package was being prepared"
+    # No `rule:` on purpose: this is a human-judgment blocker (read the
+    # posting) with no boolean expression to evaluate. Not a missing field.
 
   - id: degree_required
     description: "Completed degree or Berufsausbildung stated as mandatory"
+    # No `rule:` on purpose: this is a human-judgment blocker (read the
+    # posting) with no boolean expression to evaluate. Not a missing field.
 
 # Titles lie. Read the verbs in the description, not the headline.
 title_traps:
@@ -2197,6 +2186,11 @@ title_traps:
   - "'Trainee' that requires a degree plus a transcript"
 
 # Rating thresholds. A hard blocker overrides the score and forces red.
+# green_min is deliberately unreachable from the fixed-point lines alone
+# (junior_or_trainee_title 15 + english_first 15 + remote_in_germany 10 +
+# within_commute_radius 10 + employer_pays_certifications 5 +
+# no_years_requirement_stated 10 = 65): reaching 70 requires at least one
+# stack_overlap_per_item match. This is intentional, not an accident.
 rating:
   green_min: 70
   yellow_min: 40
@@ -2206,6 +2200,10 @@ rating:
 scoring:
   junior_or_trainee_title: +15
   english_first_or_no_german_requirement: +15
+  # A fully remote role and a role within the commute radius both mean "no
+  # travel burden" for the same vacancy. A remote role does NOT also collect
+  # within_commute_radius points — the two are mutually exclusive, not
+  # additive, to avoid double-counting the same fact.
   remote_in_germany_explicit: +10
   stack_overlap_per_item: +5
   within_commute_radius: +10
