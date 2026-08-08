@@ -12,6 +12,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from jobsearch.models import RESPONSES, STATUSES, Application  # noqa: E402
@@ -72,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     except FileNotFoundError as exc:
         print(f"error: file not found: {exc.filename}", file=sys.stderr)
         return 2
-    except ValueError as exc:
+    except (ValueError, yaml.YAMLError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
@@ -104,17 +106,36 @@ def main(argv: list[str] | None = None) -> int:
     if args.no_commit:
         return 0
 
-    repo_root = args.applications.resolve().parent
-    add = _git(["add", str(args.applications)], repo_root)
+    applications_path = args.applications.resolve()
+    repo_root = applications_path.parent
+    try:
+        add = _git(["add", str(applications_path)], repo_root)
+    except FileNotFoundError:
+        print(
+            "error: entry was written to "
+            f"{applications_path} but not committed: git is not installed",
+            file=sys.stderr,
+        )
+        return 2
     if add.returncode != 0:
-        print(f"warning: git add failed: {add.stderr.strip()}", file=sys.stderr)
-        return 0
+        print(
+            "error: entry was written to "
+            f"{applications_path} but not committed: git add failed: "
+            f"{add.stderr.strip()}",
+            file=sys.stderr,
+        )
+        return 2
     message = f"track: {entry.company} — {entry.role} [{entry.status}]"
     commit = _git(["commit", "-m", message], repo_root)
     if commit.returncode != 0:
-        print(f"warning: git commit failed: {commit.stderr.strip()}", file=sys.stderr)
-    else:
-        print(f"committed: {message}")
+        print(
+            "error: entry was written to "
+            f"{applications_path} but not committed: git commit failed: "
+            f"{commit.stderr.strip()}",
+            file=sys.stderr,
+        )
+        return 2
+    print(f"committed: {message}")
     return 0
 
 

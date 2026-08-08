@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -8,12 +9,20 @@ REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "record.py"
 
 
-def _run(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
+def _run(
+    args: list[str],
+    cwd: Path | None = None,
+    path: str | None = None,
+) -> subprocess.CompletedProcess:
+    env = None
+    if path is not None:
+        env = {**os.environ, "PATH": path}
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
         cwd=str(cwd or REPO),
+        env=env,
     )
 
 
@@ -116,3 +125,102 @@ def test_no_commit_flag_writes_the_file_without_committing(tmp_path: Path):
         capture_output=True, text=True, check=True,
     ).stdout
     assert "applications.yaml" in status
+
+
+def test_failed_commit_exits_two_but_keeps_the_write(tmp_path: Path):
+    apps, aliases = _make_repo(tmp_path)
+
+    # Unsetting the committer identity (git config --unset user.email/user.name)
+    # was tried first, per the original ask, and verified manually not to work
+    # on this machine: git 2.50.1 auto-guesses a committer from the OS username
+    # and hostname and only warns, it does not refuse. A pre-commit hook that
+    # always rejects forces the same failing `git commit` deterministically,
+    # independent of any machine's git config.
+    hooks_dir = tmp_path / ".git" / "hooks"
+    pre_commit = hooks_dir / "pre-commit"
+    pre_commit.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    pre_commit.chmod(0o755)
+
+    r = _run(
+        ["--company", "Adatum Mobility", "--role", "IT Security Engineer",
+         "--status", "applied", "--applications", str(apps), "--aliases", str(aliases)],
+        cwd=tmp_path,
+    )
+    assert r.returncode == 2, r.stdout + r.stderr
+
+    doc = yaml.safe_load(apps.read_text(encoding="utf-8"))
+    assert len(doc["applications"]) == 1
+    assert doc["applications"][0]["company"] == "Adatum Mobility"
+
+    err = (r.stdout + r.stderr).lower()
+    assert "written" in err
+    assert "not" in err and "commit" in err
+
+
+def test_missing_git_binary_exits_two(tmp_path: Path):
+    apps, aliases = _make_repo(tmp_path)
+    # sys.executable is invoked by its absolute path, so it does not need
+    # PATH to be found; PATH only governs what the script's own `git ...`
+    # subprocess call can locate. A nonexistent directory guarantees no git
+    # binary is resolvable, without touching the real git installation.
+    r = _run(
+        ["--company", "X", "--role", "Y", "--status", "lead",
+         "--applications", str(apps), "--aliases", str(aliases)],
+        cwd=tmp_path,
+        path="/nonexistent",
+    )
+    assert r.returncode == 2, r.stdout + r.stderr
+    err = (r.stdout + r.stderr).lower()
+    assert "git" in err
+
+
+def test_malformed_applications_yaml_exits_two(tmp_path: Path):
+    apps, aliases = _make_repo(tmp_path)
+    apps.write_text("applications: [this is not: valid: yaml\n", encoding="utf-8")
+    r = _run(
+        ["--company", "X", "--role", "Y", "--status", "lead",
+         "--applications", str(apps), "--aliases", str(aliases)],
+        cwd=tmp_path,
+    )
+    assert r.returncode == 2, r.stdout + r.stderr
+
+
+def test_malformed_aliases_yaml_exits_two(tmp_path: Path):
+    apps, aliases = _make_repo(tmp_path)
+    aliases.write_text("groups: [this is not: valid: yaml\n", encoding="utf-8")
+    r = _run(
+        ["--company", "X", "--role", "Y", "--status", "lead",
+         "--applications", str(apps), "--aliases", str(aliases)],
+        cwd=tmp_path,
+    )
+    assert r.returncode == 2, r.stdout + r.stderr
+
+
+def test_relative_applications_path_still_commits(tmp_path: Path):
+    # Mirror the real layout: applications.yaml lives under data/, one level
+    # below the repo root, and the CLI is invoked from the repo root with a
+    # relative path -- exactly the case that broke the git pathspec.
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "t@example.invalid"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    apps = data_dir / "applications.yaml"
+    apps.write_text("applications: []\n", encoding="utf-8")
+    aliases = data_dir / "aliases.yaml"
+    aliases.write_text("groups: []\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-qm", "init"], cwd=tmp_path, check=True)
+
+    r = _run(
+        ["--company", "Adatum Mobility", "--role", "IT Security Engineer",
+         "--status", "applied",
+         "--applications", "data/applications.yaml", "--aliases", "data/aliases.yaml"],
+        cwd=tmp_path,
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    log = subprocess.run(
+        ["git", "log", "--oneline", "-1"], cwd=tmp_path,
+        capture_output=True, text=True, check=True,
+    ).stdout
+    assert "Adatum Mobility" in log
