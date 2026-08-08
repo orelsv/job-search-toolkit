@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Append one application to applications.yaml and commit it.
+
+Exit codes: 0 = recorded, 1 = already recorded (use --force), 2 = usage/IO error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from jobsearch.models import RESPONSES, STATUSES, Application  # noqa: E402
+from jobsearch.normalize import (  # noqa: E402
+    canonical_company,
+    load_aliases,
+    normalize_role,
+)
+from jobsearch.store import load, save  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _git(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", *args], cwd=str(cwd), capture_output=True, text=True
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--company", required=True)
+    parser.add_argument("--role", required=True)
+    parser.add_argument("--status", required=True, choices=sorted(STATUSES))
+    parser.add_argument("--date", dest="date_applied", default=None)
+    parser.add_argument("--location", default="")
+    parser.add_argument("--language", default="")
+    parser.add_argument("--job-link", dest="job_link", default="")
+    parser.add_argument("--channel", default="")
+    parser.add_argument("--source", default="")
+    parser.add_argument("--doc", dest="docs", action="append", default=[])
+    parser.add_argument("--response", default="pending", choices=sorted(RESPONSES))
+    parser.add_argument("--notes", default="")
+    parser.add_argument("--applications", type=Path, default=REPO / "data" / "applications.yaml")
+    parser.add_argument("--aliases", type=Path, default=REPO / "data" / "aliases.yaml")
+    parser.add_argument("--no-commit", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args(argv)
+
+    try:
+        existing = load(args.applications)
+        aliases = load_aliases(args.aliases)
+        applied = date.fromisoformat(args.date_applied) if args.date_applied else None
+        entry = Application(
+            company=args.company,
+            role=args.role,
+            status=args.status,
+            date_applied=applied,
+            location=args.location,
+            language=args.language,
+            job_link=args.job_link,
+            channel=args.channel,
+            source=args.source,
+            docs=list(args.docs),
+            response=args.response,
+            notes=args.notes,
+        )
+    except FileNotFoundError as exc:
+        print(f"error: file not found: {exc.filename}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    company_key = canonical_company(entry.company, aliases)
+    role_key = normalize_role(entry.role)
+    for app in existing:
+        if (
+            canonical_company(app.company, aliases) == company_key
+            and normalize_role(app.role) == role_key
+        ):
+            if not args.force:
+                print(
+                    f"error: already recorded as '{app.company} — {app.role}' "
+                    f"(status: {app.status}). Use --force to add anyway.",
+                    file=sys.stderr,
+                )
+                return 1
+            break
+
+    existing.append(entry)
+    try:
+        save(args.applications, existing)
+    except OSError as exc:
+        print(f"error: cannot write {args.applications}: {exc}", file=sys.stderr)
+        return 2
+
+    print(f"recorded: {entry.company} — {entry.role} [{entry.status}]")
+
+    if args.no_commit:
+        return 0
+
+    repo_root = args.applications.resolve().parent
+    add = _git(["add", str(args.applications)], repo_root)
+    if add.returncode != 0:
+        print(f"warning: git add failed: {add.stderr.strip()}", file=sys.stderr)
+        return 0
+    message = f"track: {entry.company} — {entry.role} [{entry.status}]"
+    commit = _git(["commit", "-m", message], repo_root)
+    if commit.returncode != 0:
+        print(f"warning: git commit failed: {commit.stderr.strip()}", file=sys.stderr)
+    else:
+        print(f"committed: {message}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
