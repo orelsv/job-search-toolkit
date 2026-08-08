@@ -25,31 +25,58 @@ from jobsearch.checks import (  # noqa: E402
 )
 
 
+# This is the one check that performs network IO, so it stays here rather than
+# in jobsearch/checks.py: that module is deterministic and network-free, and it
+# is exercised many times per test run — an HTTP client inside it would destroy
+# the property that makes it trustworthy. scripts/verify.py is already the IO
+# boundary (file reads, argument parsing, output), so the link check belongs
+# next to the rest of the IO rather than inside the pure-check module.
 def _check_links(html: str, timeout: float) -> CheckResult:
     import httpx
 
     links = extract_links(html)
     if not links:
         return CheckResult("links", True, "no http(s) links in the document")
-    broken: list[str] = []
-    for url in dict.fromkeys(links):
+
+    attempted_urls = list(dict.fromkeys(links))
+    unreachable: list[str] = []
+    bad_status: list[str] = []
+    for url in attempted_urls:
         try:
             response = httpx.head(url, timeout=timeout, follow_redirects=True)
             if response.status_code >= 400:
                 response = httpx.get(url, timeout=timeout, follow_redirects=True)
             if response.status_code >= 400:
-                broken.append(f"{url} -> {response.status_code}")
-        except Exception as exc:  # network failure is a failed check, not a crash
-            broken.append(f"{url} -> {type(exc).__name__}")
-    return CheckResult(
-        name="links",
-        passed=not broken,
-        detail=(
-            f"{len(set(links))} link(s), all reachable"
-            if not broken
-            else "unreachable: " + "; ".join(broken)
-        ),
-    )
+                bad_status.append(f"{url} -> {response.status_code}")
+        except Exception as exc:  # connection-level failure, not a bad response
+            unreachable.append(f"{url} -> {type(exc).__name__}")
+
+    attempted = len(attempted_urls)
+
+    if not unreachable and not bad_status:
+        return CheckResult("links", True, f"{attempted} link(s), all reachable")
+
+    # A dead network and dead links look identical per-URL (both raise or both
+    # fail), but they are not the same finding. If every attempted URL merely
+    # failed to connect and none of them came back with a real bad status, this
+    # is a check that could not run, not evidence the links are broken.
+    if not bad_status and len(unreachable) == attempted:
+        return CheckResult(
+            name="links",
+            passed=False,
+            detail=(
+                f"could not complete the check: all {attempted} URL(s) were "
+                "unreachable — this usually means no network connectivity, "
+                "not that the links are broken"
+            ),
+        )
+
+    parts: list[str] = []
+    if bad_status:
+        parts.append("bad status: " + "; ".join(bad_status))
+    if unreachable:
+        parts.append("unreachable: " + "; ".join(unreachable))
+    return CheckResult(name="links", passed=False, detail="; ".join(parts))
 
 
 def main(argv: list[str] | None = None) -> int:
