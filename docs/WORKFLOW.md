@@ -1,0 +1,151 @@
+# The daily cycle
+
+```
+collect  →  dedup  →  rate  →  you choose  →  package  →  verify  →  you apply  →  record
+```
+
+Three steps are code (`dedup`, `verify`, `record`). Two are yours (`choose`,
+`apply`). The rest is Claude.
+
+## 1 · Collect — "what's new"
+
+Three channels feed one list.
+
+**Mail.** In Claude Code: `/job-scan-merge`. It reads job-alert mail read-only
+and extracts vacancies. It never sends, deletes, or labels anything.
+
+**LinkedIn.** Run your LinkedIn scan in Claude Cowork with the Chrome MCP, as
+usual. Save the result and hand the file to the skill. The scan deliberately
+stays outside this repo: it uses your live account, and automating it risks
+the account for the sake of one file transfer.
+
+**By hand.** A referral, a recruiter conversation, a posting a friend sent —
+add it to the scan file directly.
+
+The skill writes `scans/YYYY-MM-DD.yaml`:
+
+```yaml
+vacancies:
+  - company: Example GmbH
+    role: SOC Analyst
+    job_link: https://example.invalid/jobs/1
+    source: LinkedIn
+    jd_file: scans/2026-08-07/example-soc-analyst.md
+```
+
+## 2 · Dedup — before anything else is read
+
+```bash
+uv run python scripts/dedup.py --scan scans/2026-08-07.yaml
+```
+
+Three outcomes:
+
+- **NEW** — proceed.
+- **DUPLICATE** — already recorded. Includes vacancies that arrived from two
+  channels in the same batch, and companies matched through `data/aliases.yaml`.
+- **RECENT REJECTION** — this employer rejected you within the re-apply window.
+  A second form submission is not the move; a recruiter message about an
+  adjacent role is.
+
+When a company turns out to trade under two names, add it to
+`data/aliases.yaml` immediately. That is the only way the next scan knows.
+
+## 3 · Rate
+
+The skill scores each NEW vacancy against `data/profile.yaml` and
+`rules/skip_rules.yaml`, and returns one list:
+
+- 🟢 **green** — score at or above `green_min`, no hard blocker
+- 🟡 **yellow** — score at or above `yellow_min`, no hard blocker
+- 🔴 **red** — hard blocker present, *regardless of score*
+
+A red with a perfect stack match is still red. That is the point: a strong
+match does not survive a structural requirement, and two cycles of evidence
+say so.
+
+The output shows, per vacancy: rating, score, the blocker if any, the apply
+link, and one line of reasoning. Read the reasoning on anything you disagree
+with — the blockers are only as good as the rules you wrote.
+
+## 4 · You choose
+
+Nothing is packaged until you pick. Overriding a rating is fine; the override
+gets recorded with your reason, so the next review can see it.
+
+## 5 · Package
+
+`/job-package` for each chosen vacancy. It produces, in
+`applications/YYYY-MM-DD_company/`:
+
+- `cv.html` — your master with the title line changed and at most one swap
+- `letter.html` — your letter template, body filled
+- `letter.<your language>.md` — a translation for you to read
+- `jd.md` — the job description, kept for later
+- both PDFs, rendered with Chrome
+
+## 6 · Verify — the gate
+
+```bash
+uv run python scripts/verify.py \
+  --pdf applications/2026-08-07_example/cv.pdf \
+  --html applications/2026-08-07_example/cv.html \
+  --check-links
+```
+
+Five checks, each answering one narrow question:
+
+| Check | What a failure means |
+|---|---|
+| `page_count` | The CV is longer than you intended |
+| `text_extractable` | An ATS gets nothing — the PDF has no text layer |
+| `word_ratio` | The PDF text does not match the source; parsers will read it wrong |
+| `no_placeholders_html` / `_pdf` | A `{{FIELD}}` went out unfilled |
+| `links` | A link in your CV is dead |
+
+`PACKAGE REJECTED` means it does not get sent. No judgement call.
+
+## 7 · You apply
+
+Open the portal or the mail client and submit. The repo does not do this, and
+should not.
+
+Two things to carry with you:
+
+- If a form asks about C1 German and the honest answer is no, answer **no**,
+  and put the context in the letter. It surfaces at the first interview either
+  way.
+- Reference numbers belong in the email subject, not the letter.
+
+## 8 · Record
+
+```bash
+uv run python scripts/record.py \
+  --company "Example GmbH" --role "SOC Analyst" --status applied \
+  --date 2026-08-07 --language DE --source LinkedIn \
+  --job-link "https://example.invalid/jobs/1" \
+  --doc applications/2026-08-07_example/cv.pdf \
+  --doc applications/2026-08-07_example/letter.pdf
+```
+
+This appends to `data/applications.yaml` and commits it. The commit is the
+audit trail: what was sent where, when, and which files went with it.
+
+It refuses a duplicate. If you genuinely mean to apply twice, `--force`.
+
+## 9 · When an answer arrives
+
+```bash
+uv run python scripts/record.py \
+  --company "Example GmbH" --role "SOC Analyst" --status rejected \
+  --date 2026-08-07 --response no --force \
+  --notes "Ablehnungsgrund: fehlende Berufserfahrung"
+```
+
+Recording rejections is what makes the re-apply window work, and what turns
+the file into evidence about which channels actually convert.
+
+## 10 · Follow-up
+
+`/job-followup` lists everything with `status: applied`, `response: pending`,
+and a `date_applied` older than the follow-up window.
