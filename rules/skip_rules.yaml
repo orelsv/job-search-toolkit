@@ -26,9 +26,13 @@ hard_blockers:
   - id: closed
     description: "Posting no longer accepting applications"
     example: "Baker and Vance, M365 Security Engineer, Hamburg"
+    # No `rule:` on purpose: this is a human-judgment blocker (read the
+    # posting) with no boolean expression to evaluate. Not a missing field.
 
   - id: degree_required
     description: "Completed degree or Berufsausbildung stated as mandatory"
+    # No `rule:` on purpose: this is a human-judgment blocker (read the
+    # posting) with no boolean expression to evaluate. Not a missing field.
 
 # Titles lie. Read the verbs in the description, not the headline.
 title_traps:
@@ -38,6 +42,11 @@ title_traps:
   - "'Trainee' that requires a degree plus a transcript"
 
 # Rating thresholds. A hard blocker overrides the score and forces red.
+# green_min is deliberately unreachable from the fixed-point lines alone
+# (junior_or_trainee_title 15 + english_first 15 + remote_in_germany 10 +
+# within_commute_radius 10 + employer_pays_certifications 5 +
+# no_years_requirement_stated 10 = 65): reaching 70 requires at least one
+# stack_overlap_per_item match. This is intentional, not an accident.
 rating:
   green_min: 70
   yellow_min: 40
@@ -47,6 +56,10 @@ rating:
 scoring:
   junior_or_trainee_title: +15
   english_first_or_no_german_requirement: +15
+  # A fully remote role and a role within the commute radius both mean "no
+  # travel burden" for the same vacancy. A remote role does NOT also collect
+  # within_commute_radius points — the two are mutually exclusive, not
+  # additive, to avoid double-counting the same fact.
   remote_in_germany_explicit: +10
   stack_overlap_per_item: +5
   within_commute_radius: +10

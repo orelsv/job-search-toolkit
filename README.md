@@ -54,14 +54,22 @@ Then follow [docs/SETUP.md](docs/SETUP.md).
 
 ## Making this repository public
 
-`data/` holds your own application history and contact details. Before making
-a fork public:
+`data/profile.yaml` is already git-ignored (see `.gitignore`) — it never gets
+tracked in the first place. `data/profile.example.yaml` is the tracked
+placeholder template; copy it to `data/profile.yaml` and fill in your own
+values (see `docs/SETUP.md`).
+
+`data/applications.yaml` and `data/aliases.yaml` are tracked on purpose — the
+application history is the point of this repo, and the alias list holds
+company names, not personal data. If your own application history should not
+be public, untrack it before pushing:
 
 ```bash
-git rm -r --cached data/
-printf 'data/\n' >> .gitignore
-git commit -m "chore: untrack personal data before publishing"
+git rm --cached data/applications.yaml
+printf 'data/applications.yaml\n' >> .gitignore
+git commit -m "chore: untrack application history before publishing"
 ```
 
-Ship `data/*.example.yaml` files instead. Nothing in `rules/`, `templates/`,
-`scripts/`, or `skills/` contains personal data.
+Nothing in `rules/`, `templates/`, or `skills/` contains personal data by
+default — check your own edits to `rules/skip_rules.yaml` before publishing,
+since its hard blockers may describe your specific circumstances.

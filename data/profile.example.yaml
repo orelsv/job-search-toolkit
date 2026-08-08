@@ -1,0 +1,44 @@
+# The search profile. This drives WHICH vacancies are worth reading —
+# it is not the source of your CV. Your CV is your own uploaded HTML.
+# Replace every value below with your own before the first scan.
+
+name: Your Name
+email: you@example.com
+phone: "+00 000 0000000"
+links:
+  github: https://github.com/yourname
+  linkedin: https://www.linkedin.com/in/yourname
+
+location:
+  city: Your City
+  country: XX
+  max_commute_km: 0
+  remote_ok: true
+  relocation_ok: false
+
+work_authorization:
+  citizenship: XX
+  permit: "Your citizenship (ISO code) / residence permit, if any"
+  needs_sponsorship: false
+  # Some employers require citizenship of a specific bloc. See skip_rules.
+  nato_or_eu_citizen: false
+
+languages:
+  - { code: xx, level: B2, certified_level: B1 }
+  - { code: en, level: C1, certified_level: B2 }
+  - { code: xx, level: native }
+
+experience:
+  commercial_security_years: 0
+  adjacent_years: 0   # years in an adjacent, non-security field
+  target_seniority: [junior, trainee, werkstudent, praktikum]
+
+certifications:
+  - { name: "", date: "2026-01-01" }
+planned_certifications: []
+
+target_roles:
+  - Your Target Role
+
+stack:
+  - Your Stack Item

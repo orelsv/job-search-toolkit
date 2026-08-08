@@ -13,3 +13,7 @@ __pycache__/
 
 # Generated application packages — regenerate from source, don't track binaries
 applications/**/*.pdf
+
+# Personal data: city, citizenship, permit status, certifications. The
+# tracked template is data/profile.example.yaml — copy it to make this file.
+data/profile.yaml

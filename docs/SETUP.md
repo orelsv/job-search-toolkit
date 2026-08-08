@@ -20,19 +20,7 @@ grep -n '^\.env$' .gitignore
 
 Expected: `.gitignore` line 1 is `.env`. Never commit `.env`.
 
-## 2 · Fill in your profile
-
-Edit `data/profile.yaml`. This file decides which vacancies are worth reading;
-it is **not** the source of your CV.
-
-Be honest about `commercial_security_years` and language levels. An inflated
-profile produces green ratings for jobs that will reject you on paper, which
-costs more time than a red rating ever saves.
-
-**Check:** your `max_commute_km`, `target_seniority`, and language levels are
-the ones you would actually accept.
-
-## 3 · Bring your CV
+## 2 · Bring your CV
 
 Put your CV's HTML at `templates/cv_master.html` (git-ignored is fine; it is
 yours). Two paths:
@@ -56,6 +44,38 @@ uv run python scripts/verify.py --pdf /tmp/cv.pdf \
 Expected: `PACKAGE OK`. If `word_ratio` fails, the PDF's text layer does not
 match the source — that is exactly what an ATS parser trips over.
 If `page_count` fails, the CV is longer than one page.
+
+## 3 · Fill in your profile
+
+`data/profile.yaml` decides which vacancies are worth reading; it is **not**
+the source of your CV. It is git-ignored — your copy stays local.
+
+```bash
+cp data/profile.example.yaml data/profile.yaml
+```
+
+Most of a profile is already in the CV you just placed. Ask Claude to read
+`templates/cv_master.html` and fill in `data/profile.yaml`'s
+`certifications` (with dates), `languages`, `experience` (years, target
+role titles), and `stack` from it.
+
+The rest is not in any CV — it is a decision, not a history, so answer these
+directly:
+
+- How far will you travel to an office? Is remote or relocation acceptable?
+  (`location.max_commute_km`, `remote_ok`, `relocation_ok`)
+- Work authorization: citizenship, any permit you hold, whether you need
+  sponsorship, and whether you hold citizenship of a bloc some employers
+  require. (`work_authorization.*`)
+- Which seniority levels will you actually accept? (`experience.target_seniority`)
+- Which certifications do you plan to take next? (`planned_certifications`)
+
+Be honest about `commercial_security_years` and language levels. An inflated
+profile produces green ratings for jobs that will reject you on paper, which
+costs more time than a red rating ever saves.
+
+**Check:** your `max_commute_km`, `target_seniority`, and language levels are
+the ones you would actually accept — nothing in the file is aspirational.
 
 ## 4 · Same for the cover letter
 
@@ -97,8 +117,8 @@ something you assume:
 
 - [ ] `uv run pytest -q` — all green
 - [ ] `.gitignore` contains `.env`, and `.env` is untracked
-- [ ] `data/profile.yaml` reflects your real constraints
 - [ ] Your CV renders to a 1-page PDF and `verify.py` reports `PACKAGE OK`
+- [ ] `data/profile.yaml` reflects your real constraints
 - [ ] Your letter template still contains its placeholders
 - [ ] `rules/skip_rules.yaml` hard blockers are yours
 - [ ] The connected mailbox is the one receiving job alerts
