@@ -1,0 +1,54 @@
+# Hard blockers and rating thresholds, read by the job-scan-merge skill.
+#
+# A hard blocker forces RED regardless of how well the rest of the vacancy
+# matches. This encodes the single most expensive lesson of two application
+# cycles: a strong stack match does not survive a structural requirement.
+
+hard_blockers:
+  - id: years_required
+    description: "Job demands more commercial security years than the profile has"
+    rule: "required_years > profile.experience.commercial_security_years + 1"
+
+  - id: language_c1
+    description: "C1 German (or higher) stated as a requirement"
+    rule: "required_german_level in [C1, C2, muttersprachlich, verhandlungssicher]"
+
+  - id: citizenship
+    description: "Citizenship of a specific bloc required (NATO/EU) or security clearance"
+    rule: "requires_nato_or_eu_citizenship or requires_security_clearance"
+    example: "Aegis Junior SecOps, Frankfurt — NATO-state or Austrian citizenship"
+
+  - id: distance
+    description: "On-site or hybrid beyond the commute radius"
+    rule: "not remote and distance_km > profile.location.max_commute_km"
+    example: "Fernwerk Nordstadt ~150 km from Musterstadt"
+
+  - id: closed
+    description: "Posting no longer accepting applications"
+    example: "Baker and Vance, M365 Security Engineer, Hamburg"
+
+  - id: degree_required
+    description: "Completed degree or Berufsausbildung stated as mandatory"
+
+# Titles lie. Read the verbs in the description, not the headline.
+title_traps:
+  - "'Junior' in the title with senior requirements in the body"
+  - "'Officer' without 'Senior' can still be a lead role — look for
+     'define strategy', 'develop roadmap', 'lead audits', 'coordinate SOC provider'"
+  - "'Trainee' that requires a degree plus a transcript"
+
+# Rating thresholds. A hard blocker overrides the score and forces red.
+rating:
+  green_min: 70
+  yellow_min: 40
+  hard_blocker_forces: red
+
+# Scoring hints for the skill — additive, capped at 100.
+scoring:
+  junior_or_trainee_title: +15
+  english_first_or_no_german_requirement: +15
+  remote_in_germany_explicit: +10
+  stack_overlap_per_item: +5
+  within_commute_radius: +10
+  employer_pays_certifications: +5
+  no_years_requirement_stated: +10

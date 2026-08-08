@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>{{NAME}} — Anschreiben {{COMPANY}}</title>
+<style>
+  @page { size: A4; margin: 20mm; }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 11pt;
+         line-height: 1.45; color: #111; }
+  .sender { font-size: 9.5pt; color: #555; margin-bottom: 24px; }
+  .recipient { margin-bottom: 24px; }
+  .date { text-align: right; margin-bottom: 24px; }
+  .subject { font-weight: bold; margin-bottom: 18px; }
+  p { margin: 0 0 12px 0; }
+</style>
+</head>
+<body>
+
+<div class="sender">{{NAME}} · {{ADDRESS}} · {{EMAIL}} · {{PHONE}}</div>
+
+<div class="recipient">
+  {{COMPANY}}<br>
+  {{RECIPIENT_NAME}}<br>
+  {{COMPANY_ADDRESS}}
+</div>
+
+<div class="date">{{LOCATION}}, {{DATE}}</div>
+
+<p class="subject">{{SUBJECT_LINE}}</p>
+
+<p>{{SALUTATION}}</p>
+
+<p>{{OPENING}}</p>
+
+<p>{{PROOF}}</p>
+
+<p>{{GAP_ADDRESSED}}</p>
+
+<p>{{OFFER}}</p>
+
+<p>{{CLOSING}}</p>
+
+<p>{{SIGNOFF}}<br>{{NAME}}</p>
+
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{NAME}} — CV</title>
+<style>
+  @page { size: A4; margin: 14mm; }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 10.5pt; color: #111; }
+  h1 { font-size: 20pt; margin: 0 0 2px 0; }
+  h2 { font-size: 11pt; margin: 14px 0 4px 0; text-transform: uppercase;
+       letter-spacing: .06em; border-bottom: 1px solid #ccc; padding-bottom: 2px; }
+  .title { font-size: 12pt; color: #444; margin: 0 0 8px 0; }
+  .meta { font-size: 9.5pt; color: #555; }
+  ul { margin: 4px 0 0 16px; padding: 0; }
+  li { margin-bottom: 3px; }
+  a { color: #0b5; text-decoration: none; }
+</style>
+</head>
+<body>
+
+<h1>{{NAME}}</h1>
+<p class="title">{{TITLE}}</p>
+<p class="meta">{{LOCATION}} · {{EMAIL}} · {{PHONE}} ·
+  <a href="{{GITHUB_URL}}">GitHub</a> · <a href="{{LINKEDIN_URL}}">LinkedIn</a></p>
+
+<h2>Profile</h2>
+<p>{{PROFILE_PARAGRAPH}}</p>
+
+<h2>Certifications</h2>
+<p>{{CERTIFICATIONS}}</p>
+
+<h2>Projects</h2>
+<ul>{{PROJECTS}}</ul>
+
+<h2>Experience</h2>
+<ul>{{EXPERIENCE}}</ul>
+
+<h2>Skills</h2>
+<p>{{SKILLS}}</p>
+
+<h2>Languages</h2>
+<p>{{LANGUAGES}}</p>
+
+</body>
+</html>
