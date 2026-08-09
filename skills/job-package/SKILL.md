@@ -16,9 +16,23 @@ or drop the line.
 
 ## Step 1 — Cross-check
 
-```bash
-uv run python scripts/dedup.py --scan <(printf 'vacancies:\n  - company: "%s"\n    role: "%s"\n' "$COMPANY" "$ROLE")
+Write a one-vacancy scan file **with your file-writing tool**, then check it:
+
+```yaml
+# scans/check.yaml
+vacancies:
+  - company: "<company>"
+    role: "<role>"
 ```
+
+```bash
+uv run python scripts/dedup.py --scan scans/check.yaml
+```
+
+Do not build that file with a shell `printf` and the company name inlined.
+The name comes from a job posting, which is text a stranger wrote: a value
+like `Acme $(id -un) Corp` is executed by the shell before `printf` ever sees
+it, and a `"` in the name silently breaks the YAML.
 
 If this is not `new`, stop and tell the user why before doing any work.
 
@@ -32,12 +46,27 @@ Not two. Not "one plus a small rewording of the profile paragraph". One.
 Copy `templates/cv_master.html` to `applications/YYYY-MM-DD_<company>/cv.html`
 and apply the changes there. Never edit the master.
 
+`<company>` is a **slug you make**, not the raw name: lower-case, letters,
+digits and hyphens only. The raw name came from a posting, and `..` in it
+walks the package out of `applications/` — which is the directory whose
+git-ignore is the only thing keeping a tailored CV, with its real name and
+address, out of the repository.
+
 State the two changes you made, in one line each, before rendering.
 
 ## Step 3 — Write the cover letter
 
 Read `rules/letter_rules.md`. Fill the body placeholders in
 `templates/letter_master.html`; leave the structure alone.
+
+**Anything taken from the posting goes in as text, not as markup.** Company
+name, recipient, subject line and address come from a job ad a stranger
+wrote. Escape `<`, `>` and `&` before substituting. Headless Chrome runs
+whatever it renders — I tested `--disable-javascript` and
+`--blink-settings=scriptEnabled=false` on Chrome 151 and neither stops it, so
+escaping at this step is the control, not a flag at render time. A single
+`<img src="https://…">` that reaches the template beacons the moment the PDF
+is produced, and the gate will not see it: `verify.py` reads `href=` only.
 
 Then write a translation into the user's strongest language as
 `letter.<lang>.md`. The user reads that version and is responsible for what is
