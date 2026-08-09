@@ -33,15 +33,167 @@ Each replaces a convention that failed in practice:
 
 A rule in a document enforces nothing. These three do.
 
-## Requirements
+## Start here — nothing installed yet
+
+If you have never used a terminal, start at step 1 and do them in order. If you
+already have Claude Code working, skip to [the short version](#short-version).
+
+Steps 1–4 get the scripts running. Steps 5–7 connect the places your vacancies
+and your tracker live, and **only step 6 has an order that matters** — it is
+the step that costs people whole evenings.
+
+| Step | What you set up | Do you need it? |
+|---|---|---|
+| 1 | A code editor (VS Code) | Optional, but do it if the terminal is new to you |
+| 2 | GitHub account + your own copy of this repo | Yes |
+| 3 | Claude Code | Yes — needs a **paid** Claude plan |
+| 4 | Python + `uv`, then run the tests | Yes |
+| 5 | A Notion page to track applications | Optional |
+| 6 | Connectors (Notion, Gmail) | Optional per channel, **order matters** |
+| 7 | Cowork, for the LinkedIn scan | Optional |
+
+### 1 · A code editor
+
+Download **Visual Studio Code** from [code.visualstudio.com](https://code.visualstudio.com)
+and install it. You do not write code — you get two useful things: a file tree
+you can click through, and a built-in terminal (**Terminal → New Terminal**) so
+you never have to find one yourself.
+
+Everything below is typed into that terminal, one line at a time. A line
+starting with `#` is a comment: it explains the next line and is not typed.
+
+### 2 · GitHub, and your own copy
+
+1. Create a free account at [github.com](https://github.com).
+2. Open this repository's page and click **Fork** (top right). A fork is your
+   own copy — you will put your own rules and history in it, and you do not
+   want that going back to anyone else's repo.
+3. Copy it to your machine. Replace `YOUR-NAME` with your GitHub username:
+
+```bash
+# download your copy into a folder called job_search, then move into it
+git clone https://github.com/YOUR-NAME/job-search-toolkit.git job_search
+cd job_search
+```
+
+If `git` is missing, macOS offers to install it when you first run the command;
+on Windows install [Git for Windows](https://git-scm.com/downloads/win).
+
+**Before you put anything real in it**, read
+[Making this repository public](#making-this-repository-public) below. It is
+short, and it is the part people get wrong once and cannot undo.
+
+### 3 · Claude Code
+
+**Claude Code needs a paid Claude plan** — Pro, Max, Team or Enterprise. The
+free claude.ai plan does not include it. That is the one requirement people
+discover late.
+
+```bash
+# macOS, Linux, or Windows WSL
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+```powershell
+# Windows PowerShell
+irm https://claude.ai/install.ps1 | iex
+```
+
+```bash
+claude --version    # prints a version number if it worked
+claude doctor       # read-only health check, run this if anything looks wrong
+claude              # starts a session; the first run opens a browser to log in
+```
+
+Prefer not to use a terminal at all? There is a
+[desktop app](https://code.claude.com/docs/en/desktop-quickstart), and a
+[VS Code extension](https://code.claude.com/docs/en/vs-code) that puts Claude
+Code inside the editor from step 1.
+
+### 4 · Python, `uv`, and proof it works
+
+[`uv`](https://docs.astral.sh/uv/) installs Python and the dependencies for
+you, so this is the only tooling step.
+
+```bash
+uv sync              # sets up Python 3.12+ and the dependencies
+uv run pytest -q     # expected: "91 passed"
+cp .env.example .env # .env is git-ignored; never commit it
+```
+
+**Do not skip the test run.** If it does not say `91 passed`, nothing below is
+trustworthy yet — the whole point of the three scripts is that they catch
+mistakes, and an untested copy catches nothing.
+
+Then follow [docs/SETUP.md](docs/SETUP.md), which walks through your CV, your
+profile, and your rules.
+
+### 5 · A Notion page for tracking (optional)
+
+`data/applications.yaml` is already a complete record. Notion is worth adding
+only if you want to *look* at it — a board you can filter, or something to show
+someone. Create a free account at [notion.so](https://notion.so), make one page
+called e.g. "Job Applications", and leave it empty. Claude fills it in step 6.
+
+### 6 · Connectors — the step with an order
+
+A connector lets Claude read your Notion or your mail directly instead of you
+pasting things in. There are **two different ways** to add one, and picking the
+wrong one for a given service is the classic time sink:
+
+**Notion — add it from Claude Code directly:**
+
+```bash
+# adds the Notion connector; run `claude` afterwards and use /mcp to authorize
+claude mcp add --transport http notion https://mcp.notion.com/mcp
+claude mcp list    # shows: ✔ Connected / ! Needs authentication / ✘ Failed to connect
+```
+
+**Gmail and Google Calendar — you cannot do this from Claude Code.** Connect
+them at **claude.ai → Customize → Connectors → `+`**, authorize in the browser,
+and they then appear in Claude Code on their own. This is not a bug and not
+something you can work around: those connectors only accept the redirect
+address that claude.ai itself registered, so a login started from your machine
+can never complete. Claude Code v2.1.162 and later tells you this in `/mcp`
+instead of failing silently — older versions just showed `✘ Failed to connect`,
+which reads exactly like a broken setup.
+
+If a connector says `✘ Failed to connect`, check that one thing first before
+anything else.
+
+### 7 · Cowork, for the LinkedIn scan (optional)
+
+Claude Code cannot drive your browser, so it cannot read LinkedIn results from
+a logged-in session. **Cowork** can. It is the same agent working on files and
+tools instead of code, on Pro / Max / Team / Enterprise plans, on desktop with
+web and mobile in beta.
+
+Open Claude, and in the message box choose **Cowork** instead of **Chat**.
+Enable its tools from **Customize → Connectors**, or the **`+`** menu in the
+chat box.
+
+The split this repo assumes: **you scan in Cowork, export the result to a
+file, and hand that file to Claude Code**, which does the deduplication, the
+package and the verification. `skills/job-scan-merge/SKILL.md` expects exactly
+that file and deliberately does not try to browse anything itself.
+
+> Sources, checked 2026-08-09:
+> [install & requirements](https://code.claude.com/docs/en/setup) ·
+> [MCP, connector commands and the Gmail/Calendar limitation](https://code.claude.com/docs/en/mcp) ·
+> [Cowork](https://support.claude.com/en/articles/13345190-get-started-with-claude-cowork) ·
+> [connector UI path](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities).
+> Vendor interfaces move. If a menu name here does not match what you see,
+> trust the linked page, not this file.
+
+<a name="short-version"></a>
+
+## Requirements, short version
 
 - Python 3.12+ and [`uv`](https://docs.astral.sh/uv/)
 - Google Chrome (used headless to render HTML into PDF)
-- Claude Code, and a Claude account with the Gmail connector if you want the
-  mail channel
+- Claude Code on a paid plan; the Gmail connector — authorized on claude.ai —
+  if you want the mail channel
 - Your own CV as HTML (or as PDF you are willing to rebuild as HTML)
-
-## Quick start
 
 ```bash
 git clone <your fork> job_search && cd job_search
