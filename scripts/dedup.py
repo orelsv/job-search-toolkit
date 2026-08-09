@@ -61,6 +61,12 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, yaml.YAMLError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    except Exception as exc:
+        # Anything else reading the inputs is still an input problem. Without
+        # this it escapes and CPython exits 1 -- and 1 is defined as "nothing
+        # new", so a wrongly shaped file would report a successful empty scan.
+        print(f"error: cannot read inputs: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
 
     verdicts = classify_all(candidates, existing, aliases, today, args.reapply_days)
     counts = {name: 0 for name in ("new", "duplicate", "recent_rejection")}

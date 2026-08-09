@@ -31,6 +31,13 @@ from jobsearch.checks import (  # noqa: E402
 # the property that makes it trustworthy. scripts/verify.py is already the IO
 # boundary (file reads, argument parsing, output), so the link check belongs
 # next to the rest of the IO rather than inside the pure-check module.
+
+# Only these two mean the target is gone. Every other 4xx/5xx is the server
+# declining to answer *us*, which says nothing about whether the link works for
+# a human with a browser.
+_DEAD_STATUSES = frozenset({404, 410})
+
+
 def _check_links(html: str, timeout: float) -> CheckResult:
     import httpx
 
@@ -41,19 +48,36 @@ def _check_links(html: str, timeout: float) -> CheckResult:
     attempted_urls = list(dict.fromkeys(links))
     unreachable: list[str] = []
     bad_status: list[str] = []
+    blocked: list[str] = []
     for url in attempted_urls:
         try:
             response = httpx.head(url, timeout=timeout, follow_redirects=True)
             if response.status_code >= 400:
                 response = httpx.get(url, timeout=timeout, follow_redirects=True)
-            if response.status_code >= 400:
-                bad_status.append(f"{url} -> {response.status_code}")
+            code = response.status_code
+            if code in _DEAD_STATUSES:
+                bad_status.append(f"{url} -> {code}")
+            elif code >= 400:
+                # The host resolved and answered -- it just refused to answer a
+                # non-browser client. LinkedIn returns 999 to any automated
+                # request, and a LinkedIn URL is on nearly every technical CV.
+                # That is not evidence the link is dead, so it does not fail
+                # the package; it is reported as unverified.
+                blocked.append(f"{url} -> {code}")
         except Exception as exc:  # connection-level failure, not a bad response
             unreachable.append(f"{url} -> {type(exc).__name__}")
 
     attempted = len(attempted_urls)
 
     if not unreachable and not bad_status:
+        if blocked:
+            return CheckResult(
+                "links",
+                True,
+                f"{attempted} link(s), none dead; "
+                + "not verifiable, the site refuses automated requests: "
+                + "; ".join(blocked),
+            )
         return CheckResult("links", True, f"{attempted} link(s), all reachable")
 
     # A dead network and dead links look identical per-URL (both raise or both
@@ -73,9 +97,11 @@ def _check_links(html: str, timeout: float) -> CheckResult:
 
     parts: list[str] = []
     if bad_status:
-        parts.append("bad status: " + "; ".join(bad_status))
+        parts.append("dead: " + "; ".join(bad_status))
     if unreachable:
         parts.append("unreachable: " + "; ".join(unreachable))
+    if blocked:
+        parts.append("not verifiable (automated requests refused): " + "; ".join(blocked))
     return CheckResult(name="links", passed=False, detail="; ".join(parts))
 
 

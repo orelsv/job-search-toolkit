@@ -64,9 +64,22 @@ def normalize_company(name: str) -> str:
     return " ".join(kept or tokens)
 
 
+# German listings carry a gender marker in the title -- "(m/w/d)", "(w/m/d)",
+# "(m/f/d)", sometimes without the brackets, sometimes "(all genders)". It is
+# not part of the job. Left in, the same role reads as two different roles
+# depending on which channel it arrived through, and the dedup silently misses
+# it. Each alternative needs at least one slash-separated pair of single-letter
+# gender codes, so "IT/OT" and "Level 2/3" are untouched.
+_GENDER_MARKER = re.compile(
+    r"\(?\s*(?:[mwfdxg]\s*/\s*){1,3}[mwfdxgn]\s*\)?|\(\s*all\s+genders?\s*\)",
+    re.IGNORECASE,
+)
+
+
 def normalize_role(role: str) -> str:
-    """Fold a role title; no suffix removal — every token carries meaning."""
-    return " ".join(_tokens(role))
+    """Fold a role title, dropping only the gender marker; every other token
+    carries meaning."""
+    return " ".join(_tokens(_GENDER_MARKER.sub(" ", role)))
 
 
 def load_aliases(path: Path) -> dict[str, str]:
@@ -76,6 +89,13 @@ def load_aliases(path: Path) -> dict[str, str]:
     doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     mapping: dict[str, str] = {}
     for group in doc.get("groups") or []:
+        # A bare string is iterable, so `- Fabrikam` instead of `- [Fabrikam,
+        # Northwind]` used to be read one character at a time and build a
+        # silent per-letter alias map. Wrong shape is an error, not a default.
+        if not isinstance(group, (list, tuple)):
+            raise ValueError(
+                f"alias group must be a list of names, got {type(group).__name__}: {group!r}"
+            )
         members = [normalize_company(str(m)) for m in group if str(m).strip()]
         if not members:
             continue

@@ -73,6 +73,11 @@ printf 'data/applications.yaml\n' >> .gitignore
 git commit -m "chore: untrack application history before publishing"
 ```
 
+After that, pass `--no-commit` to `record.py`. Git refuses to add an ignored
+path, so the commit step fails and the CLI exits 2 — the entry is still
+written to the file, but there is no commit to make and no audit trail to
+keep. That is the trade you are choosing when you untrack it.
+
 Nothing in `rules/`, `templates/`, or `skills/` contains personal data by
 default — check your own edits to `rules/skip_rules.yaml` before publishing,
 since its hard blockers may describe your specific circumstances (a commute

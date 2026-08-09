@@ -77,6 +77,11 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, yaml.YAMLError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    except Exception as exc:
+        # See dedup.py: without this the exception escapes to exit 1, which
+        # this CLI defines as "already applied".
+        print(f"error: cannot read inputs: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
 
     company_key = canonical_company(entry.company, aliases)
     role_key = normalize_role(entry.role)

@@ -132,6 +132,13 @@ uv run python scripts/record.py \
 This appends to `data/applications.yaml` and commits it. The commit is the
 audit trail: what was sent where, when, and which files went with it.
 
+**The file is machine-owned.** `record.py` rewrites it whole on every entry,
+from the fields the model knows. Anything else you put there by hand — an
+extra key like `interview_date`, or a comment — is gone after the next
+recorded application, without a warning, inside a commit named after a
+different company. Recoverable from git history, but you have to notice
+first. Put anything extra in `--notes`, which is a real field.
+
 It refuses a duplicate. If you genuinely mean to apply twice, `--force`.
 
 ## 9 · When an answer arrives
@@ -143,8 +150,23 @@ uv run python scripts/record.py \
   --notes "Ablehnungsgrund: fehlende Berufserfahrung"
 ```
 
-Recording rejections is what makes the re-apply window work, and what turns
-the file into evidence about which channels actually convert.
+Recording rejections turns the file into evidence about which channels
+actually convert, and it is what makes the re-apply window work **for other
+roles at that company** — a rejection there gets flagged as
+`recent_rejection` for the next 180 days.
+
+For *the same* role it does not, and the difference matters: `record.py`
+appends, it never updates, so the original `applied` row stays. An exact
+company+role match is reported as `duplicate` regardless of any later
+rejection, because "you already sent this" is the more actionable fact
+(`jobsearch/dedup.py:33-37`). Two consequences to know about:
+
+- the same role at that company keeps reading as `duplicate`, not as
+  `recent_rejection`
+- `job-followup` selects on `status: applied` + `response: pending`, so the
+  superseded row keeps showing up as needing a follow-up. Until `record.py`
+  grows an update path, add `--notes` on the rejection row and read the file
+  newest-entry-wins.
 
 ## 10 · Follow-up
 

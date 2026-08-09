@@ -77,3 +77,23 @@ def test_and_between_legal_suffixes_is_dropped():
 
 def test_leading_and_is_kept():
     assert normalize_company("And Partners") == "and partners"
+
+
+def test_german_gender_markers_do_not_split_a_role_in_two():
+    """Every German listing carries (m/w/d); the same job appears in one
+    channel with it and in another without. Both must dedupe together."""
+    base = normalize_role("SOC Analyst")
+    for variant in (
+        "SOC Analyst (m/w/d)",
+        "SOC Analyst m/w/d",
+        "SOC Analyst (w/m/d)",
+        "SOC Analyst (m/f/d)",
+        "SOC Analyst (d/m/w)",
+        "SOC Analyst (all genders)",
+    ):
+        assert normalize_role(variant) == base, variant
+
+
+def test_gender_marker_stripping_does_not_eat_real_words():
+    assert normalize_role("IT/OT Security Engineer") == "it ot security engineer"
+    assert normalize_role("Analyst Level 2/3") == "analyst level 2 3"

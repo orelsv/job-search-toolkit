@@ -11,8 +11,14 @@ __pycache__/
 
 .DS_Store
 
-# Generated application packages — regenerate from source, don't track binaries
-applications/**/*.pdf
+# Rendered application packages. Only the PDFs used to be ignored, but
+# cv.html and letter.html are tailored copies of your master CV and carry
+# everything it carries — name, address, phone, employment history. The
+# tracked record of what was sent is data/applications.yaml, not these files.
+applications/
+
+# Raw scan output: vacancy text, links, and whatever the mail channel returned.
+scans/
 
 # Personal data: city, citizenship, permit status, certifications. The
 # tracked template is data/profile.example.yaml — copy it to make this file.

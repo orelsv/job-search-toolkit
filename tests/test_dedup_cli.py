@@ -175,3 +175,40 @@ def test_scan_file_empty_vacancies_list_exits_one(tmp_path: Path):
          "--aliases", str(aliases), "--today", "2026-08-07"]
     )
     assert r.returncode == 1
+
+
+def test_structurally_wrong_applications_file_exits_two(tmp_path: Path):
+    """Valid YAML of the wrong shape must not land on 1 = "nothing new"."""
+    scan = _write(tmp_path / "scan.yaml", "vacancies:\n  - company: Foo\n    role: Bar\n")
+    apps = _write(tmp_path / "apps.yaml", "- company: Foo\n  role: Bar\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--scan", str(scan), "--applications", str(apps), "--aliases", str(aliases)])
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "error:" in r.stderr
+
+
+def test_null_entry_in_applications_exits_two(tmp_path: Path):
+    scan = _write(tmp_path / "scan.yaml", "vacancies:\n  - company: Foo\n    role: Bar\n")
+    apps = _write(tmp_path / "apps.yaml", "applications:\n  - null\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--scan", str(scan), "--applications", str(apps), "--aliases", str(aliases)])
+    assert r.returncode == 2, r.stdout + r.stderr
+
+
+def test_structurally_wrong_aliases_file_exits_two(tmp_path: Path):
+    scan = _write(tmp_path / "scan.yaml", "vacancies:\n  - company: Foo\n    role: Bar\n")
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "- [A, B]\n")
+    r = _run(["--scan", str(scan), "--applications", str(apps), "--aliases", str(aliases)])
+    assert r.returncode == 2, r.stdout + r.stderr
+
+
+def test_alias_group_written_as_a_bare_string_exits_two(tmp_path: Path):
+    """`- Fabrikam` instead of `- [Fabrikam, Northwind]` used to be iterated
+    per character, producing a silent per-letter alias map."""
+    scan = _write(tmp_path / "scan.yaml", "vacancies:\n  - company: Foo\n    role: Bar\n")
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups:\n  - Fabrikam\n")
+    r = _run(["--scan", str(scan), "--applications", str(apps), "--aliases", str(aliases)])
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "group" in r.stderr.lower()

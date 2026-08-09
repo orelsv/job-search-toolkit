@@ -182,7 +182,7 @@ def test_check_links_mix_of_unreachable_and_bad_status_are_distinguishable(monke
     assert "https://unreachable.example/page" in result.detail
     assert "ConnectError" in result.detail
     # both kinds must be reported under visibly different labels
-    assert "bad status" in result.detail
+    assert "dead" in result.detail
     assert "unreachable" in result.detail
 
 
@@ -208,3 +208,35 @@ def test_check_links_no_links_skips_requests(monkeypatch):
     result = verify_cli._check_links("<p>no links here</p>", timeout=1.0)
 
     assert result.passed is True
+
+
+def _stub_httpx(monkeypatch, statuses: dict[str, int]):
+    """Answer every request for a URL with a fixed status code."""
+    def fake(url, timeout, follow_redirects):
+        return httpx.Response(statuses[url], request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "head", fake)
+    monkeypatch.setattr(httpx, "get", fake)
+
+
+def test_a_site_refusing_automated_requests_is_not_a_dead_link(monkeypatch):
+    """LinkedIn answers 999 to any non-browser request, and a LinkedIn URL is
+    on nearly every technical CV. The host replied, so the link is not dead --
+    failing the package on it would block a correct CV forever."""
+    url = "https://www.linkedin.com/in/example"
+    _stub_httpx(monkeypatch, {url: 999})
+    result = verify_cli._check_links(f'<a href="{url}">x</a>', timeout=1.0)
+    assert result.passed is True, result.detail
+    assert "999" in result.detail
+    assert "not verifiable" in result.detail
+
+
+def test_a_gone_page_still_fails_next_to_a_blocked_one(monkeypatch):
+    gone, blocked = "https://example.invalid/gone", "https://www.linkedin.com/in/example"
+    _stub_httpx(monkeypatch, {gone: 410, blocked: 999})
+    result = verify_cli._check_links(
+        f'<a href="{gone}">a</a><a href="{blocked}">b</a>', timeout=1.0
+    )
+    assert result.passed is False
+    assert "410" in result.detail
+    assert "dead" in result.detail
