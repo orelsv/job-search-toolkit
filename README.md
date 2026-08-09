@@ -7,6 +7,35 @@ It is **not** an application. Nothing runs in the background, nothing applies
 on your behalf, and nothing sends email. You keep every decision; the scripts
 exist only where a written rule has already proven insufficient.
 
+## One application, end to end
+
+```mermaid
+flowchart TB
+    mail["Mail alerts"] --> scan
+    li["LinkedIn scan<br/>exported as a file"] --> scan
+    manual["Anything you paste"] --> scan
+
+    scan["<b>scans/DATE.yaml</b><br/>one file, all three channels"] --> dedup{"<b>dedup.py</b><br/>have I seen this?"}
+    dedup -->|"duplicate or<br/>recent rejection"| stop["Stop.<br/>Nothing is written."]
+    dedup -->|"new"| rate["Rate against<br/>rules/skip_rules.yaml"]
+
+    rate --> pkg["Tailor the CV, write the letter,<br/>render both to PDF"]
+    pkg --> gate{"<b>verify.py</b><br/>the gate"}
+    gate -->|"PACKAGE REJECTED"| pkg
+    gate -->|"PACKAGE OK"| you(["<b>You apply.</b><br/>By hand. Nothing here submits."])
+    you --> rec["<b>record.py</b><br/>one git commit per entry"]
+    rec -.->|"what you sent yesterday<br/>is what stops you tomorrow"| dedup
+
+    style you fill:#fff3cd,stroke:#8a6d3b,color:#000
+    style stop fill:#f8d7da,stroke:#842029,color:#000
+    style gate fill:#d1e7dd,stroke:#0f5132,color:#000
+    style dedup fill:#d1e7dd,stroke:#0f5132,color:#000
+```
+
+The loop is the point: what you recorded yesterday is what stops you
+re-applying tomorrow. Nothing leaves the machine without passing the gate, and
+nothing is recorded that you did not actually send.
+
 ## What is here
 
 | Piece | What it does |
@@ -41,6 +70,46 @@ already have Claude Code working, skip to [the short version](#short-version).
 Steps 1–4 get the scripts running. Steps 5–7 connect the places your vacancies
 and your tracker live, and **only step 6 has an order that matters** — it is
 the step that costs people whole evenings.
+
+This is what you are building, and which step builds which piece:
+
+```mermaid
+flowchart TB
+    subgraph cloud["In your browser — claude.ai"]
+        direction TB
+        cowork["<b>Cowork</b><br/>step 7<br/><i>can drive your browser</i>"]
+        conn["<b>Connectors</b><br/>step 6<br/>Notion · Gmail · Calendar"]
+        linked["LinkedIn<br/>logged in as you"]
+        notion["<b>Notion page</b> — step 5<br/><i>optional, somewhere to look at it</i>"]
+        cowork -->|"reads results"| linked
+        conn --- notion
+    end
+
+    subgraph local["On your machine"]
+        direction TB
+        editor["<b>VS Code</b> — step 1<br/><i>file tree + a terminal</i>"]
+        cc["<b>Claude Code</b> — step 3<br/><i>cannot drive your browser</i>"]
+        repo["<b>This repo</b> — steps 2 and 4<br/>scripts · rules · your data"]
+        chrome["<b>Chrome, headless</b><br/><i>turns HTML into PDF</i>"]
+        editor --> cc
+        cc --> repo
+        repo --> chrome
+    end
+
+    linked -->|"you export a file<br/>and hand it over"| repo
+    conn -->|"authorize once here,<br/>then usable from Claude Code"| cc
+
+    style cowork fill:#e7f1ff,stroke:#0d6efd,color:#000
+    style cc fill:#e7f1ff,stroke:#0d6efd,color:#000
+    style conn fill:#fff3cd,stroke:#8a6d3b,color:#000
+    style repo fill:#d1e7dd,stroke:#0f5132,color:#000
+```
+
+**The one thing worth understanding before you start:** Claude Code works on
+files on your machine and cannot open your browser; Cowork can. That is the
+whole reason the LinkedIn scan happens over there and arrives here as a file —
+and the reason step 6 sends you to claude.ai for Gmail instead of your
+terminal.
 
 | Step | What you set up | Do you need it? |
 |---|---|---|
