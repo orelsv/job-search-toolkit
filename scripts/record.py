@@ -126,7 +126,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     message = f"track: {entry.company} — {entry.role} [{entry.status}]"
-    commit = _git(["commit", "-m", message], repo_root)
+    # The pathspec is load-bearing: without it `git commit` also commits
+    # anything else already staged, so an entry could arrive carrying
+    # unrelated work -- one entry per commit is the point of the audit trail.
+    commit = _git(["commit", "-m", message, "--", str(applications_path)], repo_root)
     if commit.returncode != 0:
         print(
             "error: entry was written to "

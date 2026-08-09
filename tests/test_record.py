@@ -224,3 +224,35 @@ def test_relative_applications_path_still_commits(tmp_path: Path):
         capture_output=True, text=True, check=True,
     ).stdout
     assert "Adatum Mobility" in log
+
+
+def test_commit_holds_only_the_applications_file(tmp_path: Path):
+    """An unrelated file staged for another purpose must not be swept in.
+
+    One entry per commit is the whole point of the audit trail, and whatever
+    is already in the index belongs to work the user has not chosen to commit
+    yet -- which may be anything, including a file holding a secret.
+    """
+    apps, aliases = _make_repo(tmp_path)
+    unrelated = tmp_path / "unrelated.txt"
+    unrelated.write_text("work in progress\n", encoding="utf-8")
+    subprocess.run(["git", "add", str(unrelated)], cwd=tmp_path, check=True)
+
+    r = _run(
+        ["--company", "Adatum Mobility", "--role", "IT Security Engineer",
+         "--status", "applied", "--applications", str(apps), "--aliases", str(aliases)],
+        cwd=tmp_path,
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+
+    touched = subprocess.run(
+        ["git", "show", "--name-only", "--pretty=format:", "HEAD"], cwd=tmp_path,
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    assert touched == ["applications.yaml"], touched
+
+    still_staged = subprocess.run(
+        ["git", "diff", "--cached", "--name-only"], cwd=tmp_path,
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    assert still_staged == ["unrelated.txt"], still_staged
