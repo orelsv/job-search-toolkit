@@ -17,3 +17,9 @@ applications/**/*.pdf
 # Personal data: city, citizenship, permit status, certifications. The
 # tracked template is data/profile.example.yaml — copy it to make this file.
 data/profile.yaml
+
+# Your real CV and cover letter: name, address, phone, employment history.
+# SETUP.md tells you to put them here, so they must never become tracked.
+# The tracked skeletons are the *.example.html files beside them.
+templates/cv_master.html
+templates/letter_master.html

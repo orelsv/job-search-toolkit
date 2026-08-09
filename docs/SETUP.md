@@ -22,8 +22,9 @@ Expected: `.gitignore` line 1 is `.env`. Never commit `.env`.
 
 ## 2 · Bring your CV
 
-Put your CV's HTML at `templates/cv_master.html` (git-ignored is fine; it is
-yours). Two paths:
+Put your CV's HTML at `templates/cv_master.html`. That path is git-ignored
+(see `.gitignore`) — it carries your name, address and phone, and it stays
+local. Two paths:
 
 - **You have the HTML.** Copy it in. Done.
 - **You only have a PDF.** Rebuild it as HTML using

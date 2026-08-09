@@ -93,7 +93,8 @@ uv run python scripts/verify.py \
   --check-links
 ```
 
-Five checks, each answering one narrow question:
+Six checks with `--check-links`, five without it, each answering one narrow
+question:
 
 | Check | What a failure means |
 |---|---|
