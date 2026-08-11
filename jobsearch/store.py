@@ -22,6 +22,9 @@ _FIELDS = (
     "docs",
     "response",
     "notes",
+    "score",
+    "date_seen",
+    "date_last_seen",
 )
 
 
@@ -33,6 +36,12 @@ def _coerce_date(value: object) -> date | None:
     if isinstance(value, date):
         return value
     return date.fromisoformat(str(value))
+
+
+def _coerce_int(value: object) -> int | None:
+    if value is None or value == "":
+        return None
+    return int(value)
 
 
 def load(path: Path) -> list[Application]:
@@ -56,6 +65,9 @@ def load(path: Path) -> list[Application]:
                 docs=list(row.get("docs") or []),
                 response=str(row.get("response", "pending")),
                 notes=str(row.get("notes", "")),
+                score=_coerce_int(row.get("score")),
+                date_seen=_coerce_date(row.get("date_seen")),
+                date_last_seen=_coerce_date(row.get("date_last_seen")),
             )
         )
     return apps
