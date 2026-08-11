@@ -79,6 +79,20 @@ Classification therefore collects *every* matching row and applies a fixed
 precedence: any non-lead status wins over `lead`, regardless of position in the
 file. Only when `lead` is the sole match does `in_backlog` come back.
 
+### In-batch duplicates are not backlog rows
+
+`classify_all` folds accepted candidates back into the comparison set as
+synthetic `status="lead"` rows so that one vacancy arriving from two channels in
+a single scan is caught (`dedup.py:99-108`). Once `lead` means `in_backlog`,
+that synthetic row would report the second sighting as "in the backlog" — a
+vacancy that has never been in the backlog at all.
+
+The synthetic `Application` is therefore removed. `classify_all` tracks the
+company+role keys it has already accepted in this batch and returns `duplicate`
+for a repeat, with a reason naming the batch rather than the file. The stored
+backlog and the current batch are different questions and stop sharing a
+representation.
+
 ### Re-sighting
 
 Re-sighting updates `date_last_seen`. This is not cosmetic: without it the
