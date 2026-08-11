@@ -150,10 +150,17 @@ def main(argv: list[str] | None = None) -> int:
         app for app in matches if app.status != "lead"
     ]
     if blocking and not args.force:
-        app = blocking[0]
+        # Name a decided row over a lead when both match: "you already applied"
+        # is the actionable reason, and a lead alone would misreport it.
+        app = next((a for a in blocking if a.status != "lead"), blocking[0])
+        advice = (
+            "Use --seen-again to re-date the one you have."
+            if app.status == "lead"
+            else "Use --force to add anyway."
+        )
         print(
             f"error: already recorded as '{app.company} — {app.role}' "
-            f"(status: {app.status}). Use --force to add anyway.",
+            f"(status: {app.status}). {advice}",
             file=sys.stderr,
         )
         return 1

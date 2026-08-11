@@ -1290,7 +1290,7 @@ uv run python scripts/dedup.py --backlog \
 
 # 5. apply to it, then re-scan: DUPLICATE, exit 1
 uv run python scripts/record.py --company "Fresh AG" --role "SOC Analyst" \
-  --status applied --date 2026-08-11 --force \
+  --status applied --date 2026-08-11 \
   --applications /tmp/backlog-walk/apps.yaml --aliases /tmp/backlog-walk/aliases.yaml --no-commit
 uv run python scripts/dedup.py --scan /tmp/backlog-walk/scan.yaml \
   --applications /tmp/backlog-walk/apps.yaml --aliases /tmp/backlog-walk/aliases.yaml \

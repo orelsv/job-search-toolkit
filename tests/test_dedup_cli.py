@@ -336,6 +336,16 @@ def test_scan_and_backlog_together_is_a_usage_error(tmp_path: Path):
     assert "one at a time" in r.stderr
 
 
+def test_backlog_with_json_is_a_usage_error(tmp_path: Path):
+    """Asking for JSON and getting human text at exit 0 is worse than an error."""
+    apps = _write(tmp_path / "apps.yaml", LEAD_APPS)
+    rules = _write(tmp_path / "rules.yaml", RULES)
+    r = _run(["--backlog", "--json", "--applications", str(apps),
+              "--rules", str(rules), "--today", "2026-08-11"])
+    assert r.returncode == 2
+    assert "JSON" in r.stderr or "json" in r.stderr
+
+
 def test_a_scan_only_run_does_not_need_thresholds(tmp_path: Path):
     """green_min/yellow_min band the backlog view. A scan does not use them,
     so a rules file without them must not fail the scan."""

@@ -412,3 +412,32 @@ def test_applying_twice_is_still_a_duplicate(tmp_path: Path):
               "--date", "2026-08-11", "--applications", str(apps),
               "--aliases", str(aliases), "--no-commit"])
     assert r.returncode == 1
+
+
+def test_a_duplicate_lead_is_pointed_at_seen_again_not_force(tmp_path: Path):
+    """--force here splits the backlog into two rows and --seen-again only ever
+    re-dates the first, so advising it is advising a footgun."""
+    apps = _write(tmp_path / "apps.yaml", LEAD_ROW)
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Fresh AG", "--role", "SOC Analyst", "--status", "lead",
+              "--score", "90", "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 1
+    assert "--seen-again" in r.stderr
+    assert "--force" not in r.stderr
+
+
+def test_a_refusal_names_the_decided_row_not_the_lead(tmp_path: Path):
+    apps = _write(
+        tmp_path / "apps.yaml",
+        "applications:\n"
+        "  - company: Fresh AG\n    role: SOC Analyst\n    status: lead\n    score: 82\n"
+        "  - company: Fresh AG\n    role: SOC Analyst\n    status: applied\n"
+        "    date_applied: 2026-08-11\n",
+    )
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Fresh AG", "--role", "SOC Analyst", "--status", "lead",
+              "--applications", str(apps), "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 1
+    assert "status: applied" in r.stderr
+    assert "--force" in r.stderr

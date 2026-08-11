@@ -62,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     if not args.scan and not args.backlog:
         parser.error("one of --scan or --backlog is required")
+    if args.backlog and args.as_json:
+        parser.error("--backlog has no JSON form; run it without --json")
 
     try:
         candidates = _read_scan(args.scan) if args.scan else []

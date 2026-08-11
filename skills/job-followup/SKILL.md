@@ -47,10 +47,11 @@ Then two numbers, computed from the file, not estimated:
 - median days to first response, across everything that got one
 
 Count only rows whose status is `applied`, `rejected`, `interview` or `offer`.
-A `lead` is a vacancy you rated and never sent; a `skipped` one you declined.
-Neither was ever an application, and counting them inflates the denominator of
-every rate on this page — including past the threshold that is supposed to keep
-a rate hidden until it means something.
+A `lead` is a vacancy you rated and never sent; a `skipped` one you declined; a
+`packaged` one was prepared and not yet sent. None of the three was ever an
+application, and counting them inflates the denominator of every rate on this
+page — including past the threshold that is supposed to keep a rate hidden
+until it means something.
 
 If the file has fewer than ~10 recorded outcomes, say so and skip the rates —
 a conversion rate over five data points is noise, and reporting it as a finding
