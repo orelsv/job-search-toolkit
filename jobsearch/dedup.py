@@ -8,7 +8,7 @@ from datetime import date
 from jobsearch.models import Application
 from jobsearch.normalize import canonical_company, normalize_role
 
-OUTCOMES = ("new", "duplicate", "recent_rejection")
+OUTCOMES = ("new", "duplicate", "recent_rejection", "in_backlog")
 
 DEFAULT_REAPPLY_DAYS = 180
 
@@ -46,20 +46,38 @@ def classify(
         if canonical_company(app.company, aliases) == company_key
     ]
 
-    for app in same_company:
-        if normalize_role(app.role) == role_key:
-            return Verdict(
-                company=company_raw,
-                role=role_raw,
-                outcome="duplicate",
-                reason=(
-                    f"already recorded as '{app.company} — {app.role}' "
-                    f"(status: {app.status}"
-                    + (f", {app.date_applied.isoformat()}" if app.date_applied else "")
-                    + ")"
-                ),
-                matched=app,
-            )
+    same_role = [
+        app for app in same_company if normalize_role(app.role) == role_key
+    ]
+    # Applying to a backlogged vacancy appends an `applied` row and leaves the
+    # older `lead` row in place, so the same company+role can match twice.
+    # Precedence is fixed here rather than left to whichever row comes first.
+    decided = [app for app in same_role if app.status != "lead"]
+    if decided:
+        app = decided[0]
+        return Verdict(
+            company=company_raw,
+            role=role_raw,
+            outcome="duplicate",
+            reason=(
+                f"already recorded as '{app.company} — {app.role}' "
+                f"(status: {app.status}"
+                + (f", {app.date_applied.isoformat()}" if app.date_applied else "")
+                + ")"
+            ),
+            matched=app,
+        )
+    if same_role:
+        app = same_role[0]
+        since = f" since {app.date_seen.isoformat()}" if app.date_seen else ""
+        score = "unrated" if app.score is None else f"score {app.score}"
+        return Verdict(
+            company=company_raw,
+            role=role_raw,
+            outcome="in_backlog",
+            reason=f"already in the backlog{since} ({score}) — not applied to yet",
+            matched=app,
+        )
 
     for app in same_company:
         if app.status != "rejected" or app.date_applied is None:

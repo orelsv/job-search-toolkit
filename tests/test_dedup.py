@@ -13,6 +13,17 @@ def _app(company, role, status, applied=None):
     )
 
 
+def _lead(company, role, score=None, seen=None, last_seen=None):
+    return Application(
+        company=company,
+        role=role,
+        status="lead",
+        score=score,
+        date_seen=seen,
+        date_last_seen=last_seen,
+    )
+
+
 def test_unseen_company_is_new():
     v = classify({"company": "Fresh AG", "role": "SOC Analyst"}, [], ALIASES, TODAY)
     assert v.outcome == "new"
@@ -116,3 +127,46 @@ def test_rejection_dated_in_the_future_is_new():
     existing = [_app("Litware AG", "System Engineer Entra ID", "rejected", date(2026, 12, 1))]
     v = classify({"company": "Litware AG", "role": "SOC Analyst"}, existing, ALIASES, TODAY)
     assert v.outcome == "new"
+
+
+def test_a_stored_lead_is_in_backlog_not_duplicate():
+    existing = [_lead("Fresh AG", "SOC Analyst", score=82, seen=date(2026, 8, 2))]
+    v = classify({"company": "Fresh AG", "role": "SOC Analyst"}, existing, ALIASES, TODAY)
+    assert v.outcome == "in_backlog"
+    assert v.matched is existing[0]
+    assert "2026-08-02" in v.reason
+
+
+def test_skipped_reads_as_duplicate():
+    existing = [_app("Fresh AG", "SOC Analyst", "skipped")]
+    v = classify({"company": "Fresh AG", "role": "SOC Analyst"}, existing, ALIASES, TODAY)
+    assert v.outcome == "duplicate"
+
+
+def test_applied_beats_lead_when_the_lead_row_comes_first():
+    existing = [
+        _lead("Fresh AG", "SOC Analyst", score=82, seen=date(2026, 8, 2)),
+        _app("Fresh AG", "SOC Analyst", "applied", date(2026, 8, 9)),
+    ]
+    v = classify({"company": "Fresh AG", "role": "SOC Analyst"}, existing, ALIASES, TODAY)
+    assert v.outcome == "duplicate"
+
+
+def test_applied_beats_lead_when_the_lead_row_comes_last():
+    """The same fixture in the opposite order. Two orders, or the assertion
+    proves nothing about precedence -- only about this arrangement."""
+    existing = [
+        _app("Fresh AG", "SOC Analyst", "applied", date(2026, 8, 9)),
+        _lead("Fresh AG", "SOC Analyst", score=82, seen=date(2026, 8, 2)),
+    ]
+    v = classify({"company": "Fresh AG", "role": "SOC Analyst"}, existing, ALIASES, TODAY)
+    assert v.outcome == "duplicate"
+
+
+def test_a_lead_at_a_company_that_rejected_another_role_is_still_in_backlog():
+    existing = [
+        _app("Litware AG", "System Engineer Entra ID", "rejected", date(2026, 7, 1)),
+        _lead("Litware AG", "SOC Analyst", score=71, seen=date(2026, 8, 2)),
+    ]
+    v = classify({"company": "Litware AG", "role": "SOC Analyst"}, existing, ALIASES, TODAY)
+    assert v.outcome == "in_backlog"
