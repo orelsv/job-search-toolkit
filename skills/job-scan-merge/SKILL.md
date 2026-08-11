@@ -58,7 +58,7 @@ An `in_backlog` vacancy is one you rated before and never applied to. It is not
 a duplicate and must never be dropped: it is the whole reason this step exists.
 
 Exit codes: `0` there is something to look at (new, backlog, or both) · `1`
-nothing at all · `2` the scan file is broken. **A `2` is not an empty result.**
+nothing at all · `2` the input is malformed. **A `2` is not an empty result.**
 Say the input is malformed and stop; do not report "no new vacancies".
 
 Then, separately, list the backlog:
@@ -70,7 +70,10 @@ uv run python scripts/dedup.py --backlog
 Run this as its own call, never combined with `--scan` in the same invocation.
 Two verified reasons: a row that is in both the backlog and today's scan gets
 printed twice when `--backlog` and `--scan` run together, and `--json` mode
-does not carry the backlog list at all — only a count. Two calls, two jobs.
+carries no backlog information at all — `counts.in_backlog` counts only
+scanned vacancies that matched a backlog row, not rows sitting in the backlog.
+With one row in the backlog and none in the scan, that count reads `0`. Two
+calls, two jobs.
 
 If the user recognises a company trading under a second name, add it to
 `data/aliases.yaml` and re-run.
@@ -127,9 +130,9 @@ requirement is absent, say it is absent — do not infer one.
 | <role> · <company> | 🟢 82 | 9 days | last seen 1 day ago |
 
 Sort highest score first. `scripts/dedup.py --backlog` marks a row `STALE`
-itself once the posting has gone 21 days unseen — carry that marker through
-into the Posting column; do not recompute the age yourself, the CLI already
-did.
+itself once the posting has gone more than 21 days unseen (22+) — carry that
+marker through into the Posting column; do not recompute the age yourself,
+the CLI already did.
 
 This section comes first on purpose. New finds crowd out older, better-rated
 ones, which is the failure this whole feature exists to prevent.

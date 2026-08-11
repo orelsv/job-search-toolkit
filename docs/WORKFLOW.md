@@ -176,17 +176,19 @@ roles at that company** — a rejection there gets flagged as
 `recent_rejection` for the next 180 days.
 
 For *the same* role it does not, and the difference matters: `record.py`
-appends, it never updates, so the original `applied` row stays. An exact
-company+role match is reported as `duplicate` regardless of any later
-rejection, because "you already sent this" is the more actionable fact
-(`jobsearch/dedup.py:33-37`). Two consequences to know about:
+appends and only updates a narrow, lead-only path (`--seen-again`), so a
+rejection on an already-`applied` row is a new append, not an update — the
+original `applied` row stays. An exact company+role match is reported as
+`duplicate` regardless of any later rejection, because "you already sent this"
+is the more actionable fact (`jobsearch/dedup.py:33-37`). Two consequences to
+know about:
 
 - the same role at that company keeps reading as `duplicate`, not as
   `recent_rejection`
 - `job-followup` selects on `status: applied` + `response: pending`, so the
-  superseded row keeps showing up as needing a follow-up. Until `record.py`
-  grows an update path, add `--notes` on the rejection row and read the file
-  newest-entry-wins.
+  superseded row keeps showing up as needing a follow-up. `--seen-again` does
+  not reach rejection rows, so add `--notes` on the rejection row and read the
+  file newest-entry-wins.
 
 ## 10 · Follow-up
 

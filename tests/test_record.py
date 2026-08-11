@@ -358,3 +358,57 @@ def test_applying_to_a_backlogged_vacancy_keeps_both_rows(tmp_path: Path):
     assert r.returncode == 0, r.stderr
     doc = yaml.safe_load(apps.read_text(encoding="utf-8"))
     assert [row["status"] for row in doc["applications"]] == ["lead", "applied"]
+
+
+LEAD_ROW = (
+    "applications:\n"
+    "  - company: Fresh AG\n"
+    "    role: SOC Analyst\n"
+    "    status: lead\n"
+    "    score: 82\n"
+    "    date_seen: 2026-08-02\n"
+)
+
+
+def test_applying_to_a_backlogged_vacancy_needs_no_force(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", LEAD_ROW)
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Fresh AG", "--role", "SOC Analyst", "--status", "applied",
+              "--date", "2026-08-11", "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+    doc = yaml.safe_load(apps.read_text(encoding="utf-8"))
+    assert [row["status"] for row in doc["applications"]] == ["lead", "applied"]
+
+
+def test_skipping_a_backlogged_vacancy_needs_no_force(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", LEAD_ROW)
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Fresh AG", "--role", "SOC Analyst", "--status", "skipped",
+              "--applications", str(apps), "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+
+
+def test_a_second_lead_for_the_same_vacancy_is_still_a_duplicate(tmp_path: Path):
+    """Re-dating a lead is --seen-again; a second lead row would split the
+    backlog into two rows that can never both be re-sighted."""
+    apps = _write(tmp_path / "apps.yaml", LEAD_ROW)
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Fresh AG", "--role", "SOC Analyst", "--status", "lead",
+              "--score", "60", "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 1
+
+
+def test_applying_twice_is_still_a_duplicate(tmp_path: Path):
+    """The real duplicate guard must survive: only a lead stops blocking."""
+    apps = _write(
+        tmp_path / "apps.yaml",
+        "applications:\n  - company: Fresh AG\n    role: SOC Analyst\n"
+        "    status: applied\n    date_applied: 2026-08-09\n",
+    )
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Fresh AG", "--role", "SOC Analyst", "--status", "applied",
+              "--date", "2026-08-11", "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 1

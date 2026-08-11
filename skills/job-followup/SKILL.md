@@ -26,7 +26,8 @@ for a in apps:
 
 Fields available on each entry: `company`, `role`, `status`, `date_applied`,
 `location`, `language`, `job_link`, `channel`, `source`, `docs`, `response`,
-`notes`. `response` is one of `pending` / `yes` / `no`.
+`notes`, `score`, `date_seen`, `date_last_seen`. `response` is one of
+`pending` / `yes` / `no`.
 
 ## Step 2 — Report
 
@@ -44,6 +45,12 @@ Then two numbers, computed from the file, not estimated:
 
 - applications per channel, and how many of each produced a response
 - median days to first response, across everything that got one
+
+Count only rows whose status is `applied`, `rejected`, `interview` or `offer`.
+A `lead` is a vacancy you rated and never sent; a `skipped` one you declined.
+Neither was ever an application, and counting them inflates the denominator of
+every rate on this page — including past the threshold that is supposed to keep
+a rate hidden until it means something.
 
 If the file has fewer than ~10 recorded outcomes, say so and skip the rates —
 a conversion rate over five data points is noise, and reporting it as a finding

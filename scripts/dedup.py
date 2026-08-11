@@ -55,6 +55,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args(argv)
 
+    if args.scan and args.backlog:
+        parser.error(
+            "--scan and --backlog are separate views; run them one at a time. "
+            "Combined, a row in both prints twice and --json carries no backlog."
+        )
     if not args.scan and not args.backlog:
         parser.error("one of --scan or --backlog is required")
 
@@ -62,7 +67,11 @@ def main(argv: list[str] | None = None) -> int:
         candidates = _read_scan(args.scan) if args.scan else []
         existing = load(args.applications)
         aliases = load_aliases(args.aliases)
-        green_min, yellow_min = load_thresholds(args.rules)
+        # Only the backlog view bands rows, so a scan-only run must not fail
+        # on a rules file it never reads.
+        green_min, yellow_min = (
+            load_thresholds(args.rules) if args.backlog else (0, 0)
+        )
         today = date.fromisoformat(args.today)
     except FileNotFoundError as exc:
         print(f"error: file not found: {exc.filename}", file=sys.stderr)
@@ -126,8 +135,6 @@ def main(argv: list[str] | None = None) -> int:
             "recent_rejection": "RECENT REJECTION",
             "in_backlog": "IN BACKLOG",
         }
-        if args.backlog:
-            _print_backlog()
         for verdict in verdicts:
             print(f"[{label[verdict.outcome]:>17}] {verdict.company} — {verdict.role}")
             if verdict.outcome != "new":

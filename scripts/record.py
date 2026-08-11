@@ -135,19 +135,28 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    for app in existing:
-        if (
-            canonical_company(app.company, aliases) == company_key
-            and normalize_role(app.role) == role_key
-        ):
-            if not args.force:
-                print(
-                    f"error: already recorded as '{app.company} — {app.role}' "
-                    f"(status: {app.status}). Use --force to add anyway.",
-                    file=sys.stderr,
-                )
-                return 1
-            break
+    matches = [
+        app
+        for app in existing
+        if canonical_company(app.company, aliases) == company_key
+        and normalize_role(app.role) == role_key
+    ]
+    # A lead is a vacancy you rated and never applied to. Applying to it, or
+    # skipping it, is the documented way it leaves the backlog -- not a second
+    # application. So a lead row does not block an append; a decided row does.
+    # A second LEAD for the same vacancy is still a duplicate: --seen-again is
+    # the way to re-date one.
+    blocking = matches if entry.status == "lead" else [
+        app for app in matches if app.status != "lead"
+    ]
+    if blocking and not args.force:
+        app = blocking[0]
+        print(
+            f"error: already recorded as '{app.company} — {app.role}' "
+            f"(status: {app.status}). Use --force to add anyway.",
+            file=sys.stderr,
+        )
+        return 1
 
     existing.append(entry)
     try:

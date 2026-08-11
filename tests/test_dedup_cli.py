@@ -320,3 +320,32 @@ def test_backlog_flag_omits_a_vacancy_already_applied_to(tmp_path: Path):
               "--rules", str(rules), "--today", "2026-08-11"])
     assert r.returncode == 1, r.stdout
     assert "Fresh AG" not in r.stdout
+
+
+def test_scan_and_backlog_together_is_a_usage_error(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", LEAD_APPS)
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    rules = _write(tmp_path / "rules.yaml", RULES)
+    scan = _write(
+        tmp_path / "scan.yaml",
+        "vacancies:\n  - company: Fresh AG\n    role: SOC Analyst\n",
+    )
+    r = _run(["--scan", str(scan), "--backlog", "--applications", str(apps),
+              "--aliases", str(aliases), "--rules", str(rules), "--today", "2026-08-11"])
+    assert r.returncode == 2
+    assert "one at a time" in r.stderr
+
+
+def test_a_scan_only_run_does_not_need_thresholds(tmp_path: Path):
+    """green_min/yellow_min band the backlog view. A scan does not use them,
+    so a rules file without them must not fail the scan."""
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    rules = _write(tmp_path / "rules.yaml", "rating:\n  hard_blocker_forces: red\n")
+    scan = _write(
+        tmp_path / "scan.yaml",
+        "vacancies:\n  - company: Fresh AG\n    role: SOC Analyst\n",
+    )
+    r = _run(["--scan", str(scan), "--applications", str(apps), "--aliases", str(aliases),
+              "--rules", str(rules), "--today", "2026-08-11"])
+    assert r.returncode == 0, r.stderr
