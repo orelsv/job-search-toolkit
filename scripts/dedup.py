@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     verdicts = classify_all(candidates, existing, aliases, today, args.reapply_days)
-    counts = {name: 0 for name in ("new", "duplicate", "recent_rejection", "in_backlog")}
+    counts = {name: 0 for name in ("new", "duplicate", "recent_rejection")}
     for verdict in verdicts:
         counts[verdict.outcome] += 1
 
@@ -93,14 +93,14 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
     else:
-        label = {"new": "NEW", "duplicate": "DUPLICATE", "recent_rejection": "RECENT REJECTION", "in_backlog": "IN BACKLOG"}
+        label = {"new": "NEW", "duplicate": "DUPLICATE", "recent_rejection": "RECENT REJECTION"}
         for verdict in verdicts:
             print(f"[{label[verdict.outcome]:>17}] {verdict.company} — {verdict.role}")
             if verdict.outcome != "new":
                 print(f"{'':>20}{verdict.reason}")
         print(
             f"\n{counts['new']} new · {counts['duplicate']} duplicate · "
-            f"{counts['recent_rejection']} recent rejection · {counts['in_backlog']} in backlog"
+            f"{counts['recent_rejection']} recent rejection"
         )
 
     return 0 if counts["new"] > 0 else 1
