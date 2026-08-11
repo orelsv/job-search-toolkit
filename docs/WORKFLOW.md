@@ -39,14 +39,31 @@ vacancies:
 uv run python scripts/dedup.py --scan scans/2026-08-07.yaml
 ```
 
-Three outcomes:
+Four outcomes:
 
 - **NEW** — proceed.
+- **IN BACKLOG** — you rated this before and did not apply. It carries the age
+  of the debt and the score it got. Not a duplicate; not dropped.
 - **DUPLICATE** — already recorded. Includes vacancies that arrived from two
   channels in the same batch, and companies matched through `data/aliases.yaml`.
 - **RECENT REJECTION** — this employer rejected you within the re-apply window.
   A second form submission is not the move; a recruiter message about an
   adjacent role is.
+
+Exit codes: `0` there is something to look at, `1` nothing at all, `2` the input
+is malformed. `0` deliberately covers a backlog-only result: a scan that finds
+nothing new but shows five debts is not an empty scan.
+
+To see the backlog without running a scan:
+
+```bash
+uv run python scripts/dedup.py --backlog
+```
+
+A row leaves the backlog in exactly two ways: you apply to it (`record.py
+--status applied`), or you say no (`record.py --status skipped`). Age alone
+never removes a row — it only marks it `STALE`, because a debt you have been
+avoiding for a month is the one most worth seeing.
 
 When a company turns out to trade under two names, add it to
 `data/aliases.yaml` immediately. That is the only way the next scan knows.

@@ -50,13 +50,27 @@ and later for the package.
 uv run python scripts/dedup.py --scan scans/YYYY-MM-DD.yaml --json
 ```
 
-Drop everything that is not `new`. Report the duplicates and recent rejections
-to the user in one line each — they are evidence the filter is working, not
-noise.
+Keep `new` **and** `in_backlog`. Drop `duplicate` and `recent_rejection`, and
+report those to the user in one line each — they are evidence the filter is
+working, not noise.
 
-Exit codes: `0` there is something new · `1` nothing new · `2` the scan file is
-broken. **A `2` is not an empty result.** Say the input is malformed and stop;
-do not report "no new vacancies".
+An `in_backlog` vacancy is one you rated before and never applied to. It is not
+a duplicate and must never be dropped: it is the whole reason this step exists.
+
+Exit codes: `0` there is something to look at (new, backlog, or both) · `1`
+nothing at all · `2` the scan file is broken. **A `2` is not an empty result.**
+Say the input is malformed and stop; do not report "no new vacancies".
+
+Then, separately, list the backlog:
+
+```bash
+uv run python scripts/dedup.py --backlog
+```
+
+Run this as its own call, never combined with `--scan` in the same invocation.
+Two verified reasons: a row that is in both the backlog and today's scan gets
+printed twice when `--backlog` and `--scan` run together, and `--json` mode
+does not carry the backlog list at all — only a count. Two calls, two jobs.
 
 If the user recognises a company trading under a second name, add it to
 `data/aliases.yaml` and re-run.
@@ -74,6 +88,29 @@ For each vacancy, in this order:
    the headline says. Check `title_traps` in the rules.
 3. **Score** using `scoring` in the rules, capped at 100.
 4. **Assign** 🟢 / 🟡 / 🔴 from `rating`.
+5. **Capture every 🟢 and 🟡 as a lead, before showing the user anything.**
+   A 🔴 is never captured: a hard blocker is a decision already made, not a debt.
+
+```bash
+uv run python scripts/record.py --company "<company>" --role "<role>" \
+  --status lead --score <score> --job-link "<link>" --source <channel> --no-commit
+```
+
+   For a vacancy that came back as `in_backlog`, update the sighting instead:
+
+```bash
+uv run python scripts/record.py --company "<company>" --role "<role>" \
+  --status lead --seen-again --score <score> --no-commit
+```
+
+   Use `--no-commit` on every call, then make **one** commit for the whole scan:
+
+```bash
+git commit -m "track: leads from the <date> scan" -- data/applications.yaml
+```
+
+   The pathspec is not optional. Without it the commit sweeps up whatever else
+   is staged.
 
 Never state a requirement the job description does not contain. If the years
 requirement is absent, say it is absent — do not infer one.
@@ -82,6 +119,20 @@ requirement is absent, say it is absent — do not infer one.
 
 ```
 # New vacancies — <date>
+
+## 📌 In the backlog (N) — rated before, never applied to
+
+| Role · Company | Band · score | Waiting | Posting |
+|---|---|---|---|
+| <role> · <company> | 🟢 82 | 9 days | last seen 1 day ago |
+
+Sort highest score first. `scripts/dedup.py --backlog` marks a row `STALE`
+itself once the posting has gone 21 days unseen — carry that marker through
+into the Posting column; do not recompute the age yourself, the CLI already
+did.
+
+This section comes first on purpose. New finds crowd out older, better-rated
+ones, which is the failure this whole feature exists to prevent.
 
 ## 🟢 Green (N)
 1. <Role> · <Company> · <Location> — <score>
