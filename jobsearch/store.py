@@ -41,6 +41,13 @@ def _coerce_date(value: object) -> date | None:
 def _coerce_int(value: object) -> int | None:
     if value is None or value == "":
         return None
+    # A wrong shape is an error, not a silent coercion: `8.5` must not become
+    # 8, and a list must fail as a ValueError like every other bad record,
+    # because that is what load()'s docstring promises its callers.
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError(
+            f"score must be a whole number, got {type(value).__name__}: {value!r}"
+        )
     return int(value)
 
 

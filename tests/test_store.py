@@ -114,3 +114,51 @@ def test_score_written_as_a_string_is_read_as_an_int(tmp_path):
         encoding="utf-8",
     )
     assert load(path)[0].score == 82
+
+
+def test_a_fractional_score_is_an_error_not_a_silent_truncation(tmp_path):
+    from jobsearch.store import load
+
+    path = tmp_path / "apps.yaml"
+    path.write_text(
+        "applications:\n"
+        "  - company: Fresh AG\n"
+        "    role: SOC Analyst\n"
+        "    status: lead\n"
+        "    score: 8.5\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        load(path)
+
+
+def test_a_score_of_the_wrong_shape_raises_value_error_not_type_error(tmp_path):
+    from jobsearch.store import load
+
+    path = tmp_path / "apps.yaml"
+    path.write_text(
+        "applications:\n"
+        "  - company: Fresh AG\n"
+        "    role: SOC Analyst\n"
+        "    status: lead\n"
+        "    score: [1, 2]\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        load(path)
+
+
+def test_a_boolean_score_is_rejected(tmp_path):
+    from jobsearch.store import load
+
+    path = tmp_path / "apps.yaml"
+    path.write_text(
+        "applications:\n"
+        "  - company: Fresh AG\n"
+        "    role: SOC Analyst\n"
+        "    status: lead\n"
+        "    score: true\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        load(path)
