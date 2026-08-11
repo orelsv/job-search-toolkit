@@ -26,6 +26,11 @@ def _run(
     )
 
 
+def _write(p: Path, text: str) -> Path:
+    p.write_text(text, encoding="utf-8")
+    return p
+
+
 def _make_repo(tmp_path: Path) -> tuple[Path, Path]:
     """A throwaway git repo with an empty applications file."""
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
@@ -256,3 +261,100 @@ def test_commit_holds_only_the_applications_file(tmp_path: Path):
         capture_output=True, text=True, check=True,
     ).stdout.split()
     assert still_staged == ["unrelated.txt"], still_staged
+
+
+def test_recording_a_lead_stores_score_and_both_dates(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Fresh AG", "--role", "SOC Analyst", "--status", "lead",
+              "--score", "82", "--seen", "2026-08-02",
+              "--applications", str(apps), "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+    doc = yaml.safe_load(apps.read_text(encoding="utf-8"))
+    row = doc["applications"][0]
+    assert row["score"] == 82
+    assert row["date_seen"] == "2026-08-02"
+    assert row["date_last_seen"] == "2026-08-02"
+    assert row["date_applied"] is None
+
+
+def test_seen_again_updates_last_seen_and_score_only(tmp_path: Path):
+    apps = _write(
+        tmp_path / "apps.yaml",
+        "applications:\n"
+        "  - company: Fresh AG\n"
+        "    role: SOC Analyst\n"
+        "    status: lead\n"
+        "    score: 82\n"
+        "    date_seen: 2026-08-02\n"
+        "    date_last_seen: 2026-08-02\n"
+        "    notes: keep me\n",
+    )
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Fresh AG", "--role", "SOC Analyst", "--status", "lead",
+              "--seen-again", "--seen", "2026-08-11", "--score", "84",
+              "--applications", str(apps), "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+    doc = yaml.safe_load(apps.read_text(encoding="utf-8"))
+    assert len(doc["applications"]) == 1
+    row = doc["applications"][0]
+    assert row["date_last_seen"] == "2026-08-11"
+    assert row["date_seen"] == "2026-08-02"
+    assert row["score"] == 84
+    assert row["notes"] == "keep me"
+
+
+def test_seen_again_refuses_to_touch_an_applied_row(tmp_path: Path):
+    apps = _write(
+        tmp_path / "apps.yaml",
+        "applications:\n"
+        "  - company: Fresh AG\n"
+        "    role: SOC Analyst\n"
+        "    status: applied\n"
+        "    date_applied: 2026-08-09\n",
+    )
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Fresh AG", "--role", "SOC Analyst", "--status", "lead",
+              "--seen-again", "--seen", "2026-08-11",
+              "--applications", str(apps), "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 2
+    assert "lead" in r.stderr
+    assert "2026-08-09" in apps.read_text(encoding="utf-8")
+
+
+def test_seen_again_with_no_matching_row_exits_two(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Nobody", "--role", "SOC Analyst", "--status", "lead",
+              "--seen-again", "--applications", str(apps), "--aliases", str(aliases),
+              "--no-commit"])
+    assert r.returncode == 2
+
+
+def test_seen_again_on_a_non_lead_status_is_a_usage_error(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Fresh AG", "--role", "SOC Analyst", "--status", "applied",
+              "--seen-again", "--applications", str(apps), "--aliases", str(aliases),
+              "--no-commit"])
+    assert r.returncode == 2
+
+
+def test_applying_to_a_backlogged_vacancy_keeps_both_rows(tmp_path: Path):
+    """record.py appends. The lead row stays; dedup precedence is what makes
+    the pair read correctly (see tests/test_dedup.py)."""
+    apps = _write(
+        tmp_path / "apps.yaml",
+        "applications:\n"
+        "  - company: Fresh AG\n"
+        "    role: SOC Analyst\n"
+        "    status: lead\n"
+        "    score: 82\n",
+    )
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "Fresh AG", "--role", "SOC Analyst", "--status", "applied",
+              "--date", "2026-08-11", "--force",
+              "--applications", str(apps), "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+    doc = yaml.safe_load(apps.read_text(encoding="utf-8"))
+    assert [row["status"] for row in doc["applications"]] == ["lead", "applied"]

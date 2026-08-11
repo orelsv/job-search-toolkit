@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+from dataclasses import replace  # noqa: E402
 from datetime import date
 from pathlib import Path
 
@@ -47,16 +48,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--doc", dest="docs", action="append", default=[])
     parser.add_argument("--response", default="pending", choices=sorted(RESPONSES))
     parser.add_argument("--notes", default="")
+    parser.add_argument("--score", type=int, default=None)
+    parser.add_argument("--seen", default=None,
+                        help="date of this sighting (default: today)")
+    parser.add_argument("--seen-again", dest="seen_again", action="store_true",
+                        help="update an existing lead's last-seen date and score")
     parser.add_argument("--applications", type=Path, default=REPO / "data" / "applications.yaml")
     parser.add_argument("--aliases", type=Path, default=REPO / "data" / "aliases.yaml")
     parser.add_argument("--no-commit", action="store_true")
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
 
+    if args.seen_again and args.status != "lead":
+        parser.error("--seen-again updates lead rows only")
+
     try:
         existing = load(args.applications)
         aliases = load_aliases(args.aliases)
         applied = date.fromisoformat(args.date_applied) if args.date_applied else None
+        seen = date.fromisoformat(args.seen) if args.seen else date.today()
         entry = Application(
             company=args.company,
             role=args.role,
@@ -70,6 +80,11 @@ def main(argv: list[str] | None = None) -> int:
             docs=list(args.docs),
             response=args.response,
             notes=args.notes,
+            score=args.score,
+            # A lead is dated by when it was seen, not by an application that
+            # has not happened. Both dates start equal; only the second moves.
+            date_seen=seen if args.status == "lead" else None,
+            date_last_seen=seen if args.status == "lead" else None,
         )
     except FileNotFoundError as exc:
         print(f"error: file not found: {exc.filename}", file=sys.stderr)
@@ -85,6 +100,41 @@ def main(argv: list[str] | None = None) -> int:
 
     company_key = canonical_company(entry.company, aliases)
     role_key = normalize_role(entry.role)
+
+    if args.seen_again:
+        for i, app in enumerate(existing):
+            if (
+                canonical_company(app.company, aliases) != company_key
+                or normalize_role(app.role) != role_key
+            ):
+                continue
+            if app.status != "lead":
+                print(
+                    f"error: '{app.company} — {app.role}' has status "
+                    f"{app.status!r}; --seen-again updates lead rows only",
+                    file=sys.stderr,
+                )
+                return 2
+            # Deliberately narrow: only the two fields a re-sighting is
+            # evidence about. This is not a general update mechanism.
+            existing[i] = replace(
+                app,
+                date_last_seen=seen,
+                score=args.score if args.score is not None else app.score,
+            )
+            try:
+                save(args.applications, existing)
+            except OSError as exc:
+                print(f"error: cannot write {args.applications}: {exc}", file=sys.stderr)
+                return 2
+            print(f"seen again: {app.company} — {app.role} [{seen.isoformat()}]")
+            return _commit(args, f"track: {app.company} — {app.role} [lead seen again]")
+        print(
+            f"error: no lead row for '{entry.company} — {entry.role}' to update",
+            file=sys.stderr,
+        )
+        return 2
+
     for app in existing:
         if (
             canonical_company(app.company, aliases) == company_key
@@ -107,10 +157,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     print(f"recorded: {entry.company} — {entry.role} [{entry.status}]")
+    return _commit(args, f"track: {entry.company} — {entry.role} [{entry.status}]")
 
+
+def _commit(args, message: str) -> int:
     if args.no_commit:
         return 0
-
     applications_path = args.applications.resolve()
     repo_root = applications_path.parent
     try:
@@ -130,7 +182,6 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    message = f"track: {entry.company} — {entry.role} [{entry.status}]"
     # The pathspec is load-bearing: without it `git commit` also commits
     # anything else already staged, so an entry could arrive carrying
     # unrelated work -- one entry per commit is the point of the audit trail.
