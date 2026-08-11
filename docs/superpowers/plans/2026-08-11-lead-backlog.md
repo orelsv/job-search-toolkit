@@ -1266,7 +1266,7 @@ printf 'applications: []\n' > apps.yaml
 printf 'groups: []\n' > aliases.yaml
 printf 'rating:\n  green_min: 70\n  yellow_min: 40\n' > rules.yaml
 printf 'vacancies:\n  - company: Fresh AG\n    role: SOC Analyst (m/w/d)\n' > scan.yaml
-cd ~/job_search
+cd -
 
 # 1. first scan: NEW, exit 0
 uv run python scripts/dedup.py --scan /tmp/backlog-walk/scan.yaml \

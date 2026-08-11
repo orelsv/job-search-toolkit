@@ -34,11 +34,45 @@ def _git(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
     )
 
 
+# Every field a record can carry, plus `seen`, which record.py maps onto the
+# two sighting dates. Anything else in the file is a mistake, not an extension.
+_FROM_FILE_KEYS = frozenset(
+    {
+        "company", "role", "status", "date_applied", "location", "language",
+        "job_link", "channel", "source", "docs", "response", "notes",
+        "score", "seen",
+    }
+)
+
+
+def _read_fields(path: Path) -> dict:
+    """Read a record's fields from YAML.
+
+    This exists so that a company name, a role title or a link -- all of them
+    text a stranger wrote in a job advert -- never has to be interpolated into
+    a shell command by the caller. `$(...)` in a company name executes; a
+    double quote in one injects an option. A file has neither problem.
+    """
+    doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path} must contain a mapping, found {type(doc).__name__}")
+    unknown = sorted(set(doc) - _FROM_FILE_KEYS)
+    if unknown:
+        raise ValueError(f"{path} has unknown field(s): {', '.join(unknown)}")
+    for required in ("company", "role", "status"):
+        if not doc.get(required):
+            raise ValueError(f"{path} has no {required}")
+    docs = doc.get("docs") or []
+    if not isinstance(docs, list):
+        raise ValueError(f"{path} 'docs' must be a list, found {type(docs).__name__}")
+    return doc
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--company", required=True)
-    parser.add_argument("--role", required=True)
-    parser.add_argument("--status", required=True, choices=sorted(STATUSES))
+    parser.add_argument("--company")
+    parser.add_argument("--role")
+    parser.add_argument("--status", choices=sorted(STATUSES), default=None)
     parser.add_argument("--date", dest="date_applied", default=None)
     parser.add_argument("--location", default="")
     parser.add_argument("--language", default="")
@@ -57,35 +91,78 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--aliases", type=Path, default=REPO / "data" / "aliases.yaml")
     parser.add_argument("--no-commit", action="store_true")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument(
+        "--from-file",
+        dest="from_file",
+        type=Path,
+        default=None,
+        help="read every field from a YAML mapping instead of from flags",
+    )
     args = parser.parse_args(argv)
 
-    if args.seen_again and args.status != "lead":
+    if args.from_file:
+        if args.company or args.role or args.status:
+            parser.error(
+                "--from-file carries every field; do not also pass "
+                "--company/--role/--status"
+            )
+    elif not (args.company and args.role and args.status):
+        parser.error("--company, --role and --status are required without --from-file")
+
+    if args.seen_again and not args.from_file and args.status != "lead":
         parser.error("--seen-again updates lead rows only")
 
     try:
         existing = load(args.applications)
         aliases = load_aliases(args.aliases)
-        applied = date.fromisoformat(args.date_applied) if args.date_applied else None
-        seen = date.fromisoformat(args.seen) if args.seen else date.today()
+        fields = _read_fields(args.from_file) if args.from_file else {
+            "company": args.company,
+            "role": args.role,
+            "status": args.status,
+            "date_applied": args.date_applied,
+            "location": args.location,
+            "language": args.language,
+            "job_link": args.job_link,
+            "channel": args.channel,
+            "source": args.source,
+            "docs": list(args.docs),
+            "response": args.response,
+            "notes": args.notes,
+            "score": args.score,
+            "seen": args.seen,
+        }
+        raw_applied = fields.get("date_applied")
+        applied = (
+            raw_applied if isinstance(raw_applied, date)
+            else date.fromisoformat(raw_applied) if raw_applied else None
+        )
+        raw_seen = fields.get("seen")
+        seen = (
+            raw_seen if isinstance(raw_seen, date)
+            else date.fromisoformat(raw_seen) if raw_seen else date.today()
+        )
+        status = str(fields["status"])
         entry = Application(
-            company=args.company,
-            role=args.role,
-            status=args.status,
+            company=str(fields["company"]),
+            role=str(fields["role"]),
+            status=status,
             date_applied=applied,
-            location=args.location,
-            language=args.language,
-            job_link=args.job_link,
-            channel=args.channel,
-            source=args.source,
-            docs=list(args.docs),
-            response=args.response,
-            notes=args.notes,
-            score=args.score,
+            location=str(fields.get("location") or ""),
+            language=str(fields.get("language") or ""),
+            job_link=str(fields.get("job_link") or ""),
+            channel=str(fields.get("channel") or ""),
+            source=str(fields.get("source") or ""),
+            docs=[str(d) for d in (fields.get("docs") or [])],
+            response=str(fields.get("response") or "pending"),
+            notes=str(fields.get("notes") or ""),
+            score=None if fields.get("score") is None else int(fields["score"]),
             # A lead is dated by when it was seen, not by an application that
             # has not happened. Both dates start equal; only the second moves.
-            date_seen=seen if args.status == "lead" else None,
-            date_last_seen=seen if args.status == "lead" else None,
+            date_seen=seen if status == "lead" else None,
+            date_last_seen=seen if status == "lead" else None,
         )
+        if args.seen_again and entry.status != "lead":
+            raise ValueError("--seen-again updates lead rows only")
     except FileNotFoundError as exc:
         print(f"error: file not found: {exc.filename}", file=sys.stderr)
         return 2

@@ -94,16 +94,36 @@ For each vacancy, in this order:
 5. **Capture every 🟢 and 🟡 as a lead, before showing the user anything.**
    A 🔴 is never captured: a hard blocker is a decision already made, not a debt.
 
-```bash
-uv run python scripts/record.py --company "<company>" --role "<role>" \
-  --status lead --score <score> --job-link "<link>" --source <channel> --no-commit
+   The company name, the role title and the link all come from a job advert:
+   text a stranger wrote. `$(...)` or a backtick inside one runs if it ever
+   reaches a shell, and a plain `"` inside one closes the argument early and
+   injects new options — quoting the value does not stop either. So none of
+   these values may be interpolated into a command line. Instead, use a
+   **file-writing tool** (never a shell heredoc, `printf`, or `echo`) to write
+   the vacancy's fields to `scans/lead-<n>.yaml` — `scans/` is already
+   git-ignored, and `<n>` is a counter you pick, never the company name:
+
+```yaml
+company: Example GmbH
+role: SOC Analyst
+status: lead
+score: 82
+job_link: https://example.invalid/jobs/1
+source: linkedin
+seen: 2026-08-11
 ```
 
-   For a vacancy that came back as `in_backlog`, update the sighting instead:
+   Then hand the file to `record.py`, which reads every field from it and
+   never builds a shell string out of them:
 
 ```bash
-uv run python scripts/record.py --company "<company>" --role "<role>" \
-  --status lead --seen-again --score <score> --no-commit
+uv run python scripts/record.py --from-file scans/lead-1.yaml --no-commit
+```
+
+   For a vacancy that came back as `in_backlog`, the same file plus `--seen-again`:
+
+```bash
+uv run python scripts/record.py --from-file scans/lead-1.yaml --seen-again --no-commit
 ```
 
    Use `--no-commit` on every call, then make **one** commit for the whole scan:

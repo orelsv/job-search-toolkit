@@ -440,4 +440,72 @@ def test_a_refusal_names_the_decided_row_not_the_lead(tmp_path: Path):
               "--applications", str(apps), "--aliases", str(aliases), "--no-commit"])
     assert r.returncode == 1
     assert "status: applied" in r.stderr
+
+
+def test_from_file_records_a_lead(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "lead.yaml",
+        "company: Example GmbH\nrole: SOC Analyst\nstatus: lead\n"
+        "score: 82\nseen: 2026-08-02\n",
+    )
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+    row = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"][0]
+    assert row["company"] == "Example GmbH"
+    assert row["score"] == 82
+    assert row["date_seen"] == "2026-08-02"
+
+
+def test_a_company_name_carrying_shell_syntax_is_stored_literally(tmp_path: Path):
+    """The whole reason --from-file exists. A job advert is text a stranger
+    wrote; this value must survive as data, not become a command."""
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    hostile = 'Acme $(id -un) `whoami` " --force GmbH'
+    fields = tmp_path / "lead.yaml"
+    fields.write_text(
+        yaml.safe_dump({"company": hostile, "role": "SOC Analyst", "status": "lead"}),
+        encoding="utf-8",
+    )
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+    row = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"][0]
+    assert row["company"] == hostile
+
+
+def test_from_file_combined_with_flags_is_a_usage_error(tmp_path: Path):
+    fields = _write(tmp_path / "lead.yaml",
+                    "company: Example GmbH\nrole: SOC Analyst\nstatus: lead\n")
+    r = _run(["--from-file", str(fields), "--company", "Other", "--no-commit"])
+    assert r.returncode == 2
+
+
+def test_from_file_with_an_unknown_field_exits_two(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(tmp_path / "lead.yaml",
+                    "company: Example GmbH\nrole: SOC Analyst\nstatus: lead\n"
+                    "applications: /tmp/redirect.yaml\n")
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 2
+    assert "unknown field" in r.stderr
+
+
+def test_from_file_missing_a_required_field_exits_two(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(tmp_path / "lead.yaml", "company: Example GmbH\nstatus: lead\n")
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 2
+
+
+def test_no_flags_and_no_file_is_a_usage_error(tmp_path: Path):
+    r = _run(["--no-commit"])
+    assert r.returncode == 2
     assert "--force" in r.stderr
