@@ -104,3 +104,26 @@ def test_a_rules_file_without_thresholds_is_an_error_not_a_default(tmp_path):
     p.write_text("rating:\n  hard_blocker_forces: red\n", encoding="utf-8")
     with pytest.raises(ValueError):
         load_thresholds(p)
+
+
+def test_a_rules_file_that_is_not_a_mapping_is_an_error(tmp_path):
+    p = tmp_path / "skip_rules.yaml"
+    p.write_text("- green_min\n- yellow_min\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_thresholds(p)
+
+
+def test_a_rating_key_written_as_a_list_is_an_error_not_a_type_error(tmp_path):
+    """A list contains the string 'green_min', so an `in` test passes and the
+    failure surfaces as a TypeError from indexing instead of a named error."""
+    p = tmp_path / "skip_rules.yaml"
+    p.write_text("rating:\n  - green_min\n  - yellow_min\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_thresholds(p)
+
+
+def test_a_rules_file_holding_a_bare_scalar_is_an_error(tmp_path):
+    p = tmp_path / "skip_rules.yaml"
+    p.write_text("just a string\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_thresholds(p)

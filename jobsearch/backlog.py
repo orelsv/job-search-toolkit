@@ -39,7 +39,18 @@ def band(score: int | None, green_min: int, yellow_min: int) -> str:
 def load_thresholds(path: Path) -> tuple[int, int]:
     """Read green_min/yellow_min from rules/skip_rules.yaml."""
     doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    # Validate the shape before indexing it. A `rating:` written as a list
+    # passes an `in` test -- a list DOES contain the string "green_min" -- and
+    # then fails on indexing with a TypeError that names nothing useful.
+    if not isinstance(doc, dict):
+        raise ValueError(
+            f"{path} must contain a mapping, found {type(doc).__name__}"
+        )
     rating = doc.get("rating") or {}
+    if not isinstance(rating, dict):
+        raise ValueError(
+            f"{path} 'rating' must be a mapping, found {type(rating).__name__}"
+        )
     if "green_min" not in rating or "yellow_min" not in rating:
         raise ValueError(
             f"{path} has no rating.green_min / rating.yellow_min; "
