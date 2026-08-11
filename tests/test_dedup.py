@@ -170,3 +170,25 @@ def test_a_lead_at_a_company_that_rejected_another_role_is_still_in_backlog():
     ]
     v = classify({"company": "Litware AG", "role": "SOC Analyst"}, existing, ALIASES, TODAY)
     assert v.outcome == "in_backlog"
+
+
+def test_second_sighting_in_one_batch_is_a_duplicate_not_a_backlog_row():
+    """Two channels, one scan, one vacancy. It has never been in the backlog,
+    so it must not be reported as sitting in one."""
+    candidates = [
+        {"company": "Fresh AG", "role": "SOC Analyst"},
+        {"company": "Fresh GmbH", "role": "SOC Analyst"},
+    ]
+    verdicts = classify_all(candidates, [], ALIASES, TODAY)
+    assert [v.outcome for v in verdicts] == ["new", "duplicate"]
+    assert "batch" in verdicts[1].reason
+
+
+def test_a_backlogged_vacancy_arriving_twice_reports_backlog_then_batch():
+    existing = [_lead("Fresh AG", "SOC Analyst", score=82, seen=date(2026, 8, 2))]
+    candidates = [
+        {"company": "Fresh AG", "role": "SOC Analyst"},
+        {"company": "Fresh GmbH", "role": "SOC Analyst"},
+    ]
+    verdicts = classify_all(candidates, existing, ALIASES, TODAY)
+    assert [v.outcome for v in verdicts] == ["in_backlog", "duplicate"]

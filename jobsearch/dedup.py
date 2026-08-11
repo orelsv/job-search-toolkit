@@ -108,20 +108,28 @@ def classify_all(
     today: date,
     reapply_days: int = DEFAULT_REAPPLY_DAYS,
 ) -> list[Verdict]:
-    """Classify a whole scan batch, including duplicates inside the batch."""
-    seen: list[Application] = list(existing)
+    """Classify a whole scan batch, including duplicates inside the batch.
+
+    The batch is tracked as bare company+role keys rather than as synthetic
+    `lead` rows: a vacancy seen twice in one scan has never been in the
+    backlog, and must not borrow the status that says it has.
+    """
+    seen_in_batch: set[tuple[str, str]] = set()
     verdicts: list[Verdict] = []
     for candidate in candidates:
-        verdict = classify(candidate, seen, aliases, today, reapply_days)
-        verdicts.append(verdict)
-        if verdict.outcome == "new":
-            # Fold accepted candidates into the comparison set so the same
-            # vacancy arriving from a second channel is caught in this run.
-            seen.append(
-                Application(
-                    company=str(candidate.get("company", "")),
-                    role=str(candidate.get("role", "")),
-                    status="lead",
+        company_raw = str(candidate.get("company", "")).strip()
+        role_raw = str(candidate.get("role", "")).strip()
+        key = (canonical_company(company_raw, aliases), normalize_role(role_raw))
+        if key in seen_in_batch:
+            verdicts.append(
+                Verdict(
+                    company=company_raw,
+                    role=role_raw,
+                    outcome="duplicate",
+                    reason="second sighting of this vacancy in the same scan batch",
                 )
             )
+            continue
+        seen_in_batch.add(key)
+        verdicts.append(classify(candidate, existing, aliases, today, reapply_days))
     return verdicts
