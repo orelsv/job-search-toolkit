@@ -298,3 +298,25 @@ def test_a_rules_file_without_thresholds_exits_two(tmp_path: Path):
               "--today", "2026-08-11"])
     assert r.returncode == 2
     assert "error:" in r.stderr
+
+
+def test_backlog_flag_omits_a_vacancy_already_applied_to(tmp_path: Path):
+    apps = _write(
+        tmp_path / "apps.yaml",
+        "applications:\n"
+        "  - company: Fresh AG\n"
+        "    role: SOC Analyst\n"
+        "    status: lead\n"
+        "    score: 82\n"
+        "    date_seen: 2026-08-02\n"
+        "  - company: Fresh AG\n"
+        "    role: SOC Analyst\n"
+        "    status: applied\n"
+        "    date_applied: 2026-08-11\n",
+    )
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    rules = _write(tmp_path / "rules.yaml", RULES)
+    r = _run(["--backlog", "--applications", str(apps), "--aliases", str(aliases),
+              "--rules", str(rules), "--today", "2026-08-11"])
+    assert r.returncode == 1, r.stdout
+    assert "Fresh AG" not in r.stdout

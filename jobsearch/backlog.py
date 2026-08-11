@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 
 from jobsearch.models import Application
+from jobsearch.normalize import canonical_company, normalize_role
 
 # A starting value, not a measurement: how long a posting may go unseen in the
 # alerts before the row is worth re-checking. Correct it once real postings
@@ -69,11 +70,24 @@ def rows(
     green_min: int,
     yellow_min: int,
     stale_days: int = DEFAULT_STALE_DAYS,
+    aliases: dict[str, str] | None = None,
 ) -> list[BacklogRow]:
     """Backlog rows, highest score first, longest-waiting first within a score."""
+    aliases = aliases or {}
+    # record.py appends and never rewrites, so applying to a backlogged
+    # vacancy leaves its lead row sitting in the file. Without this, nothing
+    # would ever leave the backlog view -- the one thing the design requires
+    # an application or an explicit skip to do.
+    decided = {
+        (canonical_company(app.company, aliases), normalize_role(app.role))
+        for app in apps
+        if app.status != "lead"
+    }
     out: list[BacklogRow] = []
     for app in apps:
         if app.status != "lead":
+            continue
+        if (canonical_company(app.company, aliases), normalize_role(app.role)) in decided:
             continue
         # Fall back to the first sighting: a row that was never seen again has
         # been unseen since the day it was captured.

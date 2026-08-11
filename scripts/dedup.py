@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     def _print_backlog() -> int:
-        backlog = rows(existing, today, green_min, yellow_min, args.stale_days)
+        backlog = rows(existing, today, green_min, yellow_min, args.stale_days, aliases)
         for row in backlog:
             waiting = "unknown age" if row.days_waiting is None else f"{row.days_waiting} days"
             unseen = (

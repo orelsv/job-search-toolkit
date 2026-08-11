@@ -85,6 +85,9 @@ The output shows, per vacancy: rating, score, the blocker if any, the apply
 link, and one line of reasoning. Read the reasoning on anything you disagree
 with — the blockers are only as good as the rules you wrote.
 
+Every 🟢 and 🟡 is recorded as a lead as it is rated, which is what puts it in
+the backlog. A 🔴 is not: a hard blocker is a decision already made, not a debt.
+
 ## 4 · You choose
 
 Nothing is packaged until you pick. Overriding a rating is fine; the override
