@@ -509,3 +509,61 @@ def test_no_flags_and_no_file_is_a_usage_error(tmp_path: Path):
     r = _run(["--no-commit"])
     assert r.returncode == 2
     assert "--force" in r.stderr
+
+
+def test_a_repeated_field_in_a_lead_file_is_refused(tmp_path: Path):
+    """YAML takes the last of two identical keys silently. A job advert that
+    smuggles a second `status:` would record an application never sent, and
+    the backlog would then hide that vacancy for good."""
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "lead.yaml",
+        "company: Example GmbH\nrole: SOC Analyst\nstatus: lead\n"
+        "score: 82\nstatus: applied\ndate_applied: 2026-08-11\n",
+    )
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 2
+    assert "duplicate" in r.stderr.lower()
+    assert yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"] == []
+
+
+def test_seen_again_from_a_file_updates_the_score(tmp_path: Path):
+    apps = _write(
+        tmp_path / "apps.yaml",
+        "applications:\n  - company: Example GmbH\n    role: SOC Analyst\n"
+        "    status: lead\n    score: 50\n    date_seen: 2026-08-02\n"
+        "    date_last_seen: 2026-08-02\n",
+    )
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "lead.yaml",
+        "company: Example GmbH\nrole: SOC Analyst\nstatus: lead\n"
+        "score: 99\nseen: 2026-08-11\n",
+    )
+    r = _run(["--from-file", str(fields), "--seen-again", "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+    row = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"][0]
+    assert row["score"] == 99
+    assert row["date_last_seen"] == "2026-08-11"
+    assert row["date_seen"] == "2026-08-02"
+
+
+def test_a_flag_beside_from_file_is_a_usage_error(tmp_path: Path):
+    fields = _write(tmp_path / "lead.yaml",
+                    "company: Example GmbH\nrole: SOC Analyst\nstatus: lead\n")
+    r = _run(["--from-file", str(fields), "--notes", "silently dropped", "--no-commit"])
+    assert r.returncode == 2
+    assert "--notes" in r.stderr
+
+
+def test_a_fractional_score_in_a_lead_file_is_refused(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(tmp_path / "lead.yaml",
+                    "company: Example GmbH\nrole: SOC Analyst\nstatus: lead\nscore: 8.5\n")
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 2

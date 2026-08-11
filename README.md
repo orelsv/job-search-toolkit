@@ -285,8 +285,9 @@ application history is the point of this repo. Note what that means: **an alias
 group records that you applied to one company through another**, and
 `applications.yaml` records every company and date — and, since the lead
 backlog, every vacancy rated 🟢/🟡 and never applied to as well, with its
-score. That is not sensitive in itself, but it is a public log of what you
-looked at and how you rated it, not only what you sent. Every company name
+score, job link, source channel and any notes. That is not sensitive in
+itself, but it is a public log of what you looked at and how you rated it,
+not only what you sent. Every company name
 shipped here is an invented placeholder for exactly that reason. If your own
 history should not be public, untrack it before pushing:
 

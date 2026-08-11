@@ -45,6 +45,29 @@ _FROM_FILE_KEYS = frozenset(
 )
 
 
+class _StrictLoader(yaml.SafeLoader):
+    """SafeLoader that refuses a repeated key instead of silently taking the last.
+
+    This is a SafeLoader subclass, so `yaml.load` with it is as safe as
+    `yaml.safe_load` -- the loader, not the function name, is what decides.
+    """
+
+
+def _no_duplicate_keys(loader: _StrictLoader, node, deep: bool = False) -> dict:
+    mapping: dict = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in mapping:
+            raise ValueError(f"duplicate field {key!r}")
+        mapping[key] = loader.construct_object(value_node, deep=deep)
+    return mapping
+
+
+_StrictLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_duplicate_keys
+)
+
+
 def _read_fields(path: Path) -> dict:
     """Read a record's fields from YAML.
 
@@ -53,7 +76,7 @@ def _read_fields(path: Path) -> dict:
     a shell command by the caller. `$(...)` in a company name executes; a
     double quote in one injects an option. A file has neither problem.
     """
-    doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    doc = yaml.load(path.read_text(encoding="utf-8"), Loader=_StrictLoader) or {}
     if not isinstance(doc, dict):
         raise ValueError(f"{path} must contain a mapping, found {type(doc).__name__}")
     unknown = sorted(set(doc) - _FROM_FILE_KEYS)
@@ -65,6 +88,14 @@ def _read_fields(path: Path) -> dict:
     docs = doc.get("docs") or []
     if not isinstance(docs, list):
         raise ValueError(f"{path} 'docs' must be a list, found {type(docs).__name__}")
+    score = doc.get("score")
+    if score is not None and (
+        isinstance(score, bool) or not isinstance(score, (int, str))
+    ):
+        raise ValueError(
+            f"{path} 'score' must be a whole number, "
+            f"got {type(score).__name__}: {score!r}"
+        )
     return doc
 
 
@@ -100,11 +131,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    _FILE_FIELDS = (
+        "company", "role", "status", "date_applied", "location", "language",
+        "job_link", "channel", "source", "docs", "response", "notes",
+        "score", "seen",
+    )
     if args.from_file:
-        if args.company or args.role or args.status:
+        # Every one of these is carried by the file. Accepting them here and
+        # dropping them silently is how a user believes a value was recorded
+        # when it was not.
+        supplied = [
+            f"--{name.replace('_', '-')}"
+            for name in _FILE_FIELDS
+            if getattr(args, name) not in (None, "", [], "pending")
+        ]
+        if supplied:
             parser.error(
-                "--from-file carries every field; do not also pass "
-                "--company/--role/--status"
+                "--from-file carries every field; remove " + ", ".join(supplied)
             )
     elif not (args.company and args.role and args.status):
         parser.error("--company, --role and --status are required without --from-file")
@@ -194,10 +237,11 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             # Deliberately narrow: only the two fields a re-sighting is
             # evidence about. This is not a general update mechanism.
+            new_score = fields.get("score") if args.from_file else args.score
             existing[i] = replace(
                 app,
                 date_last_seen=seen,
-                score=args.score if args.score is not None else app.score,
+                score=app.score if new_score is None else int(new_score),
             )
             try:
                 save(args.applications, existing)
