@@ -591,3 +591,30 @@ def test_parallel_records_do_not_lose_entries(tmp_path: Path):
         p.wait()
     rows = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"]
     assert sorted(r["company"] for r in rows) == sorted(f"Firm{i}" for i in range(8))
+
+
+def test_an_applications_path_that_is_a_directory_exits_two(tmp_path: Path):
+    """Taking the lock can raise before anything is read. Outside the error
+    handler that escapes to exit 1, which this CLI defines as 'already
+    recorded' -- a misconfigured path would report itself as a duplicate."""
+    apps_dir = tmp_path / "apps_dir"
+    apps_dir.mkdir()
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    r = _run(["--company", "X", "--role", "Y", "--status", "lead",
+              "--applications", str(apps_dir), "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "error:" in r.stderr
+    assert "Traceback" not in r.stderr
+
+
+def test_an_unreadable_applications_file_exits_two(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    apps.chmod(0o000)
+    try:
+        r = _run(["--company", "X", "--role", "Y", "--status", "lead",
+                  "--applications", str(apps), "--aliases", str(aliases), "--no-commit"])
+    finally:
+        apps.chmod(0o644)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "Traceback" not in r.stderr

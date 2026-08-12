@@ -91,6 +91,11 @@ def save(path: Path, apps: list[Application]) -> None:
                 value = value.isoformat()
             row[name] = value
         rows.append(row)
+    # `write_text` truncates in place, keeping the inode. That is load-bearing:
+    # `record.py` serialises concurrent runs with an flock on this path, and a
+    # lock lives on the inode. Rewriting this as write-temp-then-os.replace --
+    # the usual way to make a write atomic -- would leave one process holding
+    # the old inode and another the new one, with no mutual exclusion left.
     path.write_text(
         yaml.safe_dump(
             {"applications": rows},

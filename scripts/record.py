@@ -183,11 +183,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.seen_again and not args.from_file and args.status != "lead":
         parser.error("--seen-again updates lead rows only")
 
-    # Held for the rest of the process: the whole read-modify-write below, and
-    # the commit after it, must not interleave with another record.py.
-    _lock = _hold_exclusively(args.applications)  # noqa: F841
-
     try:
+        # Inside the try on purpose: opening the path can raise for a
+        # directory, an unreadable file, or a filesystem without flock, and
+        # outside this handler that escapes to exit 1 -- which this CLI
+        # defines as "already recorded". Held for the rest of the process:
+        # the read-modify-write below, and the commit after it, must not
+        # interleave with another record.py.
+        _lock = _hold_exclusively(args.applications)  # noqa: F841
         existing = load(args.applications)
         aliases = load_aliases(args.aliases)
         fields = _read_fields(args.from_file) if args.from_file else {
