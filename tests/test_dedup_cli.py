@@ -359,3 +359,17 @@ def test_a_scan_only_run_does_not_need_thresholds(tmp_path: Path):
     r = _run(["--scan", str(scan), "--applications", str(apps), "--aliases", str(aliases),
               "--rules", str(rules), "--today", "2026-08-11"])
     assert r.returncode == 0, r.stderr
+
+
+def test_a_lead_without_a_score_does_not_print_python_none(tmp_path: Path):
+    apps = _write(
+        tmp_path / "apps.yaml",
+        "applications:\n  - company: Fresh AG\n    role: SOC Analyst\n"
+        "    status: lead\n    date_seen: 2026-08-01\n",
+    )
+    rules = _write(tmp_path / "rules.yaml", RULES)
+    r = _run(["--backlog", "--applications", str(apps), "--rules", str(rules),
+              "--today", "2026-08-11"])
+    assert r.returncode == 0, r.stderr
+    assert "None" not in r.stdout
+    assert "no score" in r.stdout

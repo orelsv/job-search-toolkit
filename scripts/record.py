@@ -34,6 +34,34 @@ def _git(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
     )
 
 
+try:
+    import fcntl
+except ImportError:  # Windows has no fcntl -- see the note in docs/WORKFLOW.md
+    fcntl = None
+
+
+def _hold_exclusively(path: Path):
+    """Serialise the read-modify-write of the applications file.
+
+    This CLI rewrites the file whole, so two processes that read it at the
+    same moment each write back a copy missing the other's entry. Six parallel
+    calls landed four rows. The scan skill issues one call per rated vacancy
+    and says nothing about ordering, so the overlap is on the ordinary path.
+
+    Returns the open handle, which the caller keeps alive; the lock is
+    released when the process exits, so a crash cannot leave one held. Opening
+    for reading is enough -- `flock` does not care about the mode -- and it
+    means a missing file still reaches `load()` and its exit 2 unchanged.
+
+    On Windows there is no `fcntl` and the calls are NOT serialised.
+    """
+    if fcntl is None or not path.exists():
+        return None
+    handle = open(path, encoding="utf-8")
+    fcntl.flock(handle, fcntl.LOCK_EX)
+    return handle
+
+
 # Every field a record can carry, plus `seen`, which record.py maps onto the
 # two sighting dates. Anything else in the file is a mistake, not an extension.
 _FROM_FILE_KEYS = frozenset(
@@ -154,6 +182,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.seen_again and not args.from_file and args.status != "lead":
         parser.error("--seen-again updates lead rows only")
+
+    # Held for the rest of the process: the whole read-modify-write below, and
+    # the commit after it, must not interleave with another record.py.
+    _lock = _hold_exclusively(args.applications)  # noqa: F841
 
     try:
         existing = load(args.applications)

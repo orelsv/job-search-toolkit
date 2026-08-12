@@ -161,6 +161,13 @@ first. Put anything extra in `--notes`, which is a real field.
 
 It refuses a duplicate. If you genuinely mean to apply twice, `--force`.
 
+Because the file is rewritten whole, two `record.py` processes running at once
+would each write back a copy missing the other's entry — six parallel calls
+landed four rows. On macOS and Linux the CLI now takes an exclusive lock for
+the length of the run, so overlapping calls queue instead of overwriting each
+other. **On Windows there is no such lock** (`fcntl` does not exist there):
+run the calls one at a time.
+
 ## 9 · When an answer arrives
 
 ```bash

@@ -99,7 +99,10 @@ def main(argv: list[str] | None = None) -> int:
             )
             mark = " · STALE" if row.stale else ""
             print(f"[        BACKLOG] {row.app.company} — {row.app.role}")
-            print(f"{'':>18}{row.band} · {row.app.score} · waiting {waiting} · {unseen}{mark}")
+            # A row captured before scoring has no score; printing Python's
+            # None at a person is not a rating.
+            score = "no score" if row.app.score is None else str(row.app.score)
+            print(f"{'':>18}{row.band} · {score} · waiting {waiting} · {unseen}{mark}")
         print(f"\n{len(backlog)} in backlog")
         return len(backlog)
 

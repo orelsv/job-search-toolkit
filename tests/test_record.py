@@ -567,3 +567,27 @@ def test_a_fractional_score_in_a_lead_file_is_refused(tmp_path: Path):
     r = _run(["--from-file", str(fields), "--applications", str(apps),
               "--aliases", str(aliases), "--no-commit"])
     assert r.returncode == 2
+
+
+def test_parallel_records_do_not_lose_entries(tmp_path: Path):
+    """record.py rewrites the whole file, so two processes reading it at the
+    same time each write back a copy missing the other's row. The scan skill
+    issues one call per rated vacancy and says nothing about ordering, so the
+    calls can and do overlap. Verified before the fix: six parallel calls
+    landed four rows."""
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    procs = [
+        subprocess.Popen(
+            [sys.executable, str(SCRIPT),
+             "--company", f"Firm{i}", "--role", "SOC Analyst", "--status", "lead",
+             "--score", str(70 + i), "--applications", str(apps),
+             "--aliases", str(aliases), "--no-commit"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(REPO),
+        )
+        for i in range(8)
+    ]
+    for p in procs:
+        p.wait()
+    rows = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"]
+    assert sorted(r["company"] for r in rows) == sorted(f"Firm{i}" for i in range(8))
