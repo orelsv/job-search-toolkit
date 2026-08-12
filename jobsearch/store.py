@@ -96,6 +96,8 @@ def save(path: Path, apps: list[Application]) -> None:
     # lock lives on the inode. Rewriting this as write-temp-then-os.replace --
     # the usual way to make a write atomic -- would leave one process holding
     # the old inode and another the new one, with no mutual exclusion left.
+    # The price accepted for that: a crash mid-write leaves the file truncated.
+    # It is recoverable from git history, which is why the trade is worth it.
     path.write_text(
         yaml.safe_dump(
             {"applications": rows},

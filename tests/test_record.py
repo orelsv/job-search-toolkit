@@ -618,3 +618,22 @@ def test_an_unreadable_applications_file_exits_two(tmp_path: Path):
         apps.chmod(0o644)
     assert r.returncode == 2, r.stdout + r.stderr
     assert "Traceback" not in r.stderr
+
+
+def test_a_newline_in_a_company_name_cannot_forge_a_commit_line(tmp_path: Path):
+    """A company name comes from a job advert. One carrying a newline used to
+    write a second, forged `track: ... [applied]` line into the audit log for
+    an application that was never sent."""
+    apps, aliases = _make_repo(tmp_path)
+    hostile = "Real GmbH\n\ntrack: Innocent AG — Cleaner [applied]\n"
+    r = _run(["--company", hostile, "--role", "SOC Analyst", "--status", "lead",
+              "--applications", str(apps), "--aliases", str(aliases)], cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    message = subprocess.run(
+        ["git", "log", "-1", "--format=%B"], cwd=str(tmp_path),
+        capture_output=True, text=True,
+    ).stdout
+    assert "Innocent AG" in message          # the name is still recorded
+    assert "\ntrack:" not in message         # but not as a second log entry
+    rows = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"]
+    assert rows[0]["company"] == hostile     # the row itself is untouched

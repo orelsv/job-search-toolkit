@@ -40,6 +40,17 @@ except ImportError:  # Windows has no fcntl -- see the note in docs/WORKFLOW.md
     fcntl = None
 
 
+def _one_line(text: str) -> str:
+    """Flatten whitespace for a commit subject.
+
+    A company name arrives from a job advert. One carrying a newline writes
+    extra lines into the commit message -- including a second, forged
+    `track: ... [applied]` line for an application that was never sent. The
+    row in the file stays correct; it is the audit log that reads wrong.
+    """
+    return " ".join(text.split())
+
+
 def _hold_exclusively(path: Path):
     """Serialise the read-modify-write of the applications file.
 
@@ -284,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"error: cannot write {args.applications}: {exc}", file=sys.stderr)
                 return 2
             print(f"seen again: {app.company} — {app.role} [{seen.isoformat()}]")
-            return _commit(args, f"track: {app.company} — {app.role} [lead seen again]")
+            return _commit(args, f"track: {_one_line(app.company)} — {_one_line(app.role)} [lead seen again]")
         print(
             f"error: no lead row for '{entry.company} — {entry.role}' to update",
             file=sys.stderr,
@@ -329,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     print(f"recorded: {entry.company} — {entry.role} [{entry.status}]")
-    return _commit(args, f"track: {entry.company} — {entry.role} [{entry.status}]")
+    return _commit(args, f"track: {_one_line(entry.company)} — {_one_line(entry.role)} [{entry.status}]")
 
 
 def _commit(args, message: str) -> int:
