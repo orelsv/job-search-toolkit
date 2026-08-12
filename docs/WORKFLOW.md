@@ -39,14 +39,31 @@ vacancies:
 uv run python scripts/dedup.py --scan scans/2026-08-07.yaml
 ```
 
-Three outcomes:
+Four outcomes:
 
 - **NEW** — proceed.
+- **IN BACKLOG** — you rated this before and did not apply. It carries the age
+  of the debt and the score it got. Not a duplicate; not dropped.
 - **DUPLICATE** — already recorded. Includes vacancies that arrived from two
   channels in the same batch, and companies matched through `data/aliases.yaml`.
 - **RECENT REJECTION** — this employer rejected you within the re-apply window.
   A second form submission is not the move; a recruiter message about an
   adjacent role is.
+
+Exit codes: `0` there is something to look at, `1` nothing at all, `2` the input
+is malformed. `0` deliberately covers a backlog-only result: a scan that finds
+nothing new but shows five debts is not an empty scan.
+
+To see the backlog without running a scan:
+
+```bash
+uv run python scripts/dedup.py --backlog
+```
+
+A row leaves the backlog in exactly two ways: you apply to it (`record.py
+--status applied`), or you say no (`record.py --status skipped`). Age alone
+never removes a row — it only marks it `STALE`, because a debt you have been
+avoiding for a month is the one most worth seeing.
 
 When a company turns out to trade under two names, add it to
 `data/aliases.yaml` immediately. That is the only way the next scan knows.
@@ -67,6 +84,9 @@ say so.
 The output shows, per vacancy: rating, score, the blocker if any, the apply
 link, and one line of reasoning. Read the reasoning on anything you disagree
 with — the blockers are only as good as the rules you wrote.
+
+Every 🟢 and 🟡 is recorded as a lead as it is rated, which is what puts it in
+the backlog. A 🔴 is not: a hard blocker is a decision already made, not a debt.
 
 ## 4 · You choose
 
@@ -141,6 +161,13 @@ first. Put anything extra in `--notes`, which is a real field.
 
 It refuses a duplicate. If you genuinely mean to apply twice, `--force`.
 
+Because the file is rewritten whole, two `record.py` processes running at once
+would each write back a copy missing the other's entry — six parallel calls
+landed four rows. On macOS and Linux the CLI now takes an exclusive lock for
+the length of the run, so overlapping calls queue instead of overwriting each
+other. **On Windows there is no such lock** (`fcntl` does not exist there):
+run the calls one at a time.
+
 ## 9 · When an answer arrives
 
 ```bash
@@ -156,17 +183,19 @@ roles at that company** — a rejection there gets flagged as
 `recent_rejection` for the next 180 days.
 
 For *the same* role it does not, and the difference matters: `record.py`
-appends, it never updates, so the original `applied` row stays. An exact
-company+role match is reported as `duplicate` regardless of any later
-rejection, because "you already sent this" is the more actionable fact
-(`jobsearch/dedup.py:33-37`). Two consequences to know about:
+appends and only updates a narrow, lead-only path (`--seen-again`), so a
+rejection on an already-`applied` row is a new append, not an update — the
+original `applied` row stays. An exact company+role match is reported as
+`duplicate` regardless of any later rejection, because "you already sent this"
+is the more actionable fact (`jobsearch/dedup.py:33-37`). Two consequences to
+know about:
 
 - the same role at that company keeps reading as `duplicate`, not as
   `recent_rejection`
 - `job-followup` selects on `status: applied` + `response: pending`, so the
-  superseded row keeps showing up as needing a follow-up. Until `record.py`
-  grows an update path, add `--notes` on the rejection row and read the file
-  newest-entry-wins.
+  superseded row keeps showing up as needing a follow-up. `--seen-again` does
+  not reach rejection rows, so add `--notes` on the rejection row and read the
+  file newest-entry-wins.
 
 ## 10 · Follow-up
 

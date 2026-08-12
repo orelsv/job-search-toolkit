@@ -8,7 +8,7 @@ from datetime import date
 from jobsearch.models import Application
 from jobsearch.normalize import canonical_company, normalize_role
 
-OUTCOMES = ("new", "duplicate", "recent_rejection")
+OUTCOMES = ("new", "duplicate", "recent_rejection", "in_backlog")
 
 DEFAULT_REAPPLY_DAYS = 180
 
@@ -46,20 +46,38 @@ def classify(
         if canonical_company(app.company, aliases) == company_key
     ]
 
-    for app in same_company:
-        if normalize_role(app.role) == role_key:
-            return Verdict(
-                company=company_raw,
-                role=role_raw,
-                outcome="duplicate",
-                reason=(
-                    f"already recorded as '{app.company} — {app.role}' "
-                    f"(status: {app.status}"
-                    + (f", {app.date_applied.isoformat()}" if app.date_applied else "")
-                    + ")"
-                ),
-                matched=app,
-            )
+    same_role = [
+        app for app in same_company if normalize_role(app.role) == role_key
+    ]
+    # Applying to a backlogged vacancy appends an `applied` row and leaves the
+    # older `lead` row in place, so the same company+role can match twice.
+    # Precedence is fixed here rather than left to whichever row comes first.
+    decided = [app for app in same_role if app.status != "lead"]
+    if decided:
+        app = decided[0]
+        return Verdict(
+            company=company_raw,
+            role=role_raw,
+            outcome="duplicate",
+            reason=(
+                f"already recorded as '{app.company} — {app.role}' "
+                f"(status: {app.status}"
+                + (f", {app.date_applied.isoformat()}" if app.date_applied else "")
+                + ")"
+            ),
+            matched=app,
+        )
+    if same_role:
+        app = same_role[0]
+        since = f" since {app.date_seen.isoformat()}" if app.date_seen else ""
+        score = "unrated" if app.score is None else f"score {app.score}"
+        return Verdict(
+            company=company_raw,
+            role=role_raw,
+            outcome="in_backlog",
+            reason=f"already in the backlog{since} ({score}) — not applied to yet",
+            matched=app,
+        )
 
     for app in same_company:
         if app.status != "rejected" or app.date_applied is None:
@@ -90,20 +108,28 @@ def classify_all(
     today: date,
     reapply_days: int = DEFAULT_REAPPLY_DAYS,
 ) -> list[Verdict]:
-    """Classify a whole scan batch, including duplicates inside the batch."""
-    seen: list[Application] = list(existing)
+    """Classify a whole scan batch, including duplicates inside the batch.
+
+    The batch is tracked as bare company+role keys rather than as synthetic
+    `lead` rows: a vacancy seen twice in one scan has never been in the
+    backlog, and must not borrow the status that says it has.
+    """
+    seen_in_batch: set[tuple[str, str]] = set()
     verdicts: list[Verdict] = []
     for candidate in candidates:
-        verdict = classify(candidate, seen, aliases, today, reapply_days)
-        verdicts.append(verdict)
-        if verdict.outcome == "new":
-            # Fold accepted candidates into the comparison set so the same
-            # vacancy arriving from a second channel is caught in this run.
-            seen.append(
-                Application(
-                    company=str(candidate.get("company", "")),
-                    role=str(candidate.get("role", "")),
-                    status="lead",
+        company_raw = str(candidate.get("company", "")).strip()
+        role_raw = str(candidate.get("role", "")).strip()
+        key = (canonical_company(company_raw, aliases), normalize_role(role_raw))
+        if key in seen_in_batch:
+            verdicts.append(
+                Verdict(
+                    company=company_raw,
+                    role=role_raw,
+                    outcome="duplicate",
+                    reason="second sighting of this vacancy in the same scan batch",
                 )
             )
+            continue
+        seen_in_batch.add(key)
+        verdicts.append(classify(candidate, existing, aliases, today, reapply_days))
     return verdicts
