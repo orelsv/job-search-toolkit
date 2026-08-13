@@ -179,8 +179,12 @@ def main(argv: list[str] | None = None) -> int:
         # Every one of these is carried by the file. Accepting them here and
         # dropping them silently is how a user believes a value was recorded
         # when it was not.
+        # A dest is not a flag: `date_applied` is `--date` and `docs` is
+        # `--doc`. Deriving the name from the dest sent the user to delete a
+        # flag that does not exist.
+        flags = {"date_applied": "--date", "docs": "--doc"}
         supplied = [
-            f"--{name.replace('_', '-')}"
+            flags.get(name, f"--{name.replace('_', '-')}")
             for name in _FILE_FIELDS
             if getattr(args, name) not in (None, "", [], "pending")
         ]

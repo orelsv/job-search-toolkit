@@ -484,6 +484,22 @@ def test_from_file_combined_with_flags_is_a_usage_error(tmp_path: Path):
     assert r.returncode == 2
 
 
+def test_the_conflict_message_names_flags_that_exist(tmp_path: Path):
+    """`--date` and `--doc` do not match their argparse dests.
+
+    Naming `--date-applied` or `--docs` sends the user to delete a flag they
+    cannot find in the command they were handed.
+    """
+    fields = _write(tmp_path / "rec.yaml",
+                    "company: Example GmbH\nrole: SOC Analyst\nstatus: applied\n")
+    r = _run(["--from-file", str(fields), "--date", "2026-08-13",
+              "--doc", "cv.pdf", "--no-commit"])
+    assert r.returncode == 2
+    assert "--date," in r.stderr and "--doc" in r.stderr
+    assert "--date-applied" not in r.stderr
+    assert "--docs" not in r.stderr
+
+
 def test_from_file_with_an_unknown_field_exits_two(tmp_path: Path):
     apps = _write(tmp_path / "apps.yaml", "applications: []\n")
     aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
