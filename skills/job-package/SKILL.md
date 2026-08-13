@@ -50,7 +50,8 @@ and apply the changes there. Never edit the master.
 digits and hyphens only. The raw name came from a posting, and `..` in it
 walks the package out of `applications/` — which is the directory whose
 git-ignore is the only thing keeping a tailored CV, with its real name and
-address, out of the repository.
+address, out of the repository. The slug is also what lands in `DIR=` at
+step 4, which is a shell line: a raw name carrying `$(...)` runs there.
 
 State the two changes you made, in one line each, before rendering.
 
@@ -132,12 +133,44 @@ Give the user:
   salary expectation, earliest start date)
 - a short list of anything you could not fill and why
 
-Then the `record.py` command, ready to run **after** they have applied:
+Then the record, ready to run **after** they have applied.
+
+The company name, the role and the link all come from a job advert: text a
+stranger wrote. None of them may be interpolated into a command line — not even
+one you merely hand over for the user to paste. I reproduced both attacks
+against the flag form this step used to carry: `Acme $(touch …) GmbH` ran the
+substitution and then recorded the name with the payload silently gone, so
+nothing on screen said anything had happened; separately, a name carrying one
+`"` injected `--force` and turned the duplicate guard's `exit 1` into a second
+recorded application. Quoting the value stops neither.
+
+So write `$DIR/record.yaml` **with your file-writing tool** — never a shell
+heredoc, `printf` or `echo`. `applications/` is already git-ignored. Resolve
+`$DIR` yourself: nothing expands a shell variable inside a YAML file.
+
+```yaml
+company: Example GmbH
+role: SOC Analyst
+status: applied
+date_applied: 2026-08-13
+language: DE
+source: LinkedIn
+job_link: https://example.invalid/jobs/1
+docs:
+  - applications/2026-08-13_example/cv.pdf
+  - applications/2026-08-13_example/letter.pdf
+```
+
+`date_applied` is the day the user applies, which need not be the day you write
+the file. Today's date is the honest default, and they change that one line if
+they send it later. Omitting it is worse than a stale date: the row records as
+`date_applied: null`, `job-followup` has no age for it, and it never comes back
+up as needing a follow-up.
+
+Then one command, whose only argument is a path you chose:
 
 ```bash
-uv run python scripts/record.py --company "..." --role "..." --status applied \
-  --date "$(date +%F)" --language ... --source ... --job-link "..." \
-  --doc "$DIR/cv.pdf" --doc "$DIR/letter.pdf"
+uv run python scripts/record.py --from-file "$DIR/record.yaml"
 ```
 
 Do not run it yourself — it records that an application was sent, and only the

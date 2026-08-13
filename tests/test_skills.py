@@ -1,0 +1,42 @@
+"""Guards on the skill files themselves.
+
+A skill is instructions to a model, so nothing here can enforce what the model
+does. What it can enforce is that the repository never again *tells* it to put
+advert text on a command line -- the defect closed in `job-scan-merge`
+(75f6b31) and then found sitting in `job-package` a day later.
+"""
+
+import re
+from pathlib import Path
+
+SKILLS = sorted((Path(__file__).resolve().parents[1] / "skills").glob("*/SKILL.md"))
+
+# Every field whose value originates in a job advert. A company name read back
+# out of data/applications.yaml is no safer: record.py stores it verbatim.
+UNTRUSTED_FLAGS = ("--company", "--role", "--job-link", "--location", "--notes")
+
+
+def _shell_lines(text: str) -> list[str]:
+    return [
+        line
+        for block in re.findall(r"```bash\n(.*?)```", text, re.S)
+        for line in block.splitlines()
+    ]
+
+
+def test_there_are_skills_to_check():
+    """Without this, a glob that matched nothing would pass the test below."""
+    assert len(SKILLS) >= 3
+
+
+def test_no_skill_puts_advert_text_on_a_record_command_line():
+    offenders = [
+        f"{skill.parent.name}: {line.strip()}"
+        for skill in SKILLS
+        for line in _shell_lines(skill.read_text(encoding="utf-8"))
+        if "record.py" in line and any(f in line for f in UNTRUSTED_FLAGS)
+    ]
+    assert not offenders, (
+        "advert text must reach record.py through --from-file, not a flag: "
+        + "; ".join(offenders)
+    )
