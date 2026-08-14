@@ -109,9 +109,14 @@ done
 
 ## Step 5 — The gate
 
+Write the directory out in full here too — `$DIR` was set in step 4's block
+and shell state does not survive between tool calls:
+
 ```bash
-uv run python scripts/verify.py --pdf "$DIR/cv.pdf" --html "$DIR/cv.html" --check-links
-uv run python scripts/verify.py --pdf "$DIR/letter.pdf" --html "$DIR/letter.html"
+uv run python scripts/verify.py --pdf applications/2026-08-13_example/cv.pdf \
+  --html applications/2026-08-13_example/cv.html --check-links
+uv run python scripts/verify.py --pdf applications/2026-08-13_example/letter.pdf \
+  --html applications/2026-08-13_example/letter.html
 ```
 
 If either exits non-zero, **fix the cause and re-render**. Do not report the
@@ -157,17 +162,23 @@ git-ignored. Write every path in it out in full: nothing expands a shell
 variable inside a YAML file.
 
 ```yaml
-company: Example GmbH
-role: SOC Analyst
+company: "Example GmbH"
+role: "SOC Analyst"
 status: applied
 date_applied: 2026-08-13
-language: DE
-source: LinkedIn
-job_link: https://example.invalid/jobs/1
+language: "DE"
+source: "LinkedIn"
+job_link: "https://example.invalid/jobs/1"
 docs:
-  - applications/2026-08-13_example/cv.pdf
-  - applications/2026-08-13_example/letter.pdf
+  - "applications/2026-08-13_example/cv.pdf"
+  - "applications/2026-08-13_example/letter.pdf"
 ```
+
+**Quote every value that came from the advert**, as above. Unquoted, a
+company name carrying a newline writes further keys into the file — a forged
+`response` or `notes` lands in your tracker, and `record.py` accepts it
+because those keys are legal. Quoting also keeps a name that YAML would
+otherwise read as something else: bare `On` is a real company and a boolean.
 
 `date_applied` is the day the user applies, which need not be the day you write
 the file. Today's date is the honest default, and they change that one line if

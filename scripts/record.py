@@ -7,6 +7,7 @@ Exit codes: 0 = recorded, 1 = already recorded (use --force), 2 = usage/IO error
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from dataclasses import replace  # noqa: E402
@@ -107,6 +108,27 @@ _StrictLoader.add_constructor(
 )
 
 
+def _keep_the_word(loader: _StrictLoader, node) -> str:
+    """Every field in this file is a string, so leave the source text alone.
+
+    YAML 1.1 turns eleven bare words into booleans -- `no`, `yes`, `on`,
+    `off`, `true`, `false` and their capitalisations. That is right for a
+    config file and wrong for every field here. `response: no` became False,
+    then `False or "pending"`, and a rejection recorded as still pending, so
+    job-followup chased an answer that had already arrived. `language: no` is
+    Norwegian. And `company: On` is a real Zurich company that hires security
+    roles -- mapping it to "yes", which is what an earlier fix did, is a
+    guess at a word nobody said.
+
+    Refusing to resolve the tag keeps the scalar as written and closes the
+    class rather than the two cases somebody happened to hit.
+    """
+    return loader.construct_scalar(node)
+
+
+_StrictLoader.add_constructor("tag:yaml.org,2002:bool", _keep_the_word)
+
+
 def _read_fields(path: Path) -> dict:
     """Read a record's fields from YAML.
 
@@ -128,6 +150,12 @@ def _read_fields(path: Path) -> dict:
     if not isinstance(docs, list):
         raise ValueError(f"{path} 'docs' must be a list, found {type(docs).__name__}")
     score = doc.get("score")
+    if score is not None and isinstance(score, str) and not re.fullmatch(
+        r"[+-]?\d+", score.strip()
+    ):
+        raise ValueError(
+            f"{path} 'score' must be a whole number, got {score!r}"
+        )
     if score is not None and (
         isinstance(score, bool) or not isinstance(score, (int, str))
     ):
@@ -135,17 +163,6 @@ def _read_fields(path: Path) -> dict:
             f"{path} 'score' must be a whole number, "
             f"got {type(score).__name__}: {score!r}"
         )
-    # YAML 1.1 reads a bare `no` as the boolean False, and every field here is
-    # a string. `response: no` therefore became False, and `False or "pending"`
-    # downstream recorded a rejection as still pending -- so job-followup keeps
-    # chasing an answer that already arrived, and the file stops being evidence
-    # about which channels convert. `yes` was worse in the other direction: it
-    # became True, then the string "True", and the record was refused. And
-    # `language: no` is Norwegian, not a boolean at all.
-    words = {True: "yes", False: "no"}
-    for key, value in doc.items():
-        if isinstance(value, bool) and key != "score":
-            doc[key] = words[value]
     return doc
 
 

@@ -706,3 +706,41 @@ def test_a_boolean_score_is_still_refused(tmp_path: Path):
               "--aliases", str(aliases), "--no-commit"])
     assert r.returncode == 2
     assert "whole number" in r.stderr
+
+
+def test_a_company_whose_name_yaml_reads_as_a_boolean_survives(tmp_path: Path):
+    """On Holding AG is a real Zurich company that hires security roles.
+
+    YAML 1.1 resolves eleven bare words to booleans. An earlier fix mapped
+    them all back to "yes"/"no", which is right for `response` and a guess
+    for a free-text field. Not resolving the tag keeps the word as written.
+    """
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "rec.yaml",
+        "company: On\nrole: Security Engineer\nstatus: applied\n",
+    )
+
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+
+    row = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"][0]
+    assert row["company"] == "On"
+
+
+def test_a_response_of_on_is_refused_rather_than_read_as_yes(tmp_path: Path):
+    """`on` is not one of the three answers, and guessing which it meant is
+    exactly the kind of help that records the wrong thing."""
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "rec.yaml",
+        "company: Example GmbH\nrole: SOC Analyst\nstatus: applied\nresponse: on\n",
+    )
+
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 2
+    assert "response" in r.stderr

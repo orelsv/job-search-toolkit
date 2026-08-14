@@ -9,11 +9,20 @@ advert text on a command line -- the defect closed in `job-scan-merge`
 import re
 from pathlib import Path
 
-SKILLS = sorted((Path(__file__).resolve().parents[1] / "skills").glob("*/SKILL.md"))
+SKILLS = sorted((Path(__file__).resolve().parents[1] / "skills").rglob("SKILL.md"))
 
 # Every field whose value originates in a job advert. A company name read back
 # out of data/applications.yaml is no safer: record.py stores it verbatim.
 UNTRUSTED_FLAGS = ("--company", "--role", "--job-link", "--location", "--notes")
+
+# The security pass walked the first version past the guard with ```sh. The
+# repo already contains non-bash fences, so the habit exists here.
+_FENCE = re.compile(r"```(?:bash|sh|shell|console|zsh)\n(.*?)```", re.S)
+
+# Building the YAML with a shell heredoc puts the advert text back on a
+# command line one layer earlier -- the same `$(...)` execution, before
+# record.py ever sees it. Both skills forbid it in prose; this checks it.
+_SHELL_WRITERS = ("<<", "printf ", "echo ", "tee ")
 
 
 def _shell_lines(text: str) -> list[str]:
@@ -26,14 +35,16 @@ def _shell_lines(text: str) -> list[str]:
     """
     return [
         line
-        for block in re.findall(r"```bash\n(.*?)```", text, re.S)
+        for block in _FENCE.findall(text)
         for line in block.replace("\\\n", " ").splitlines()
     ]
 
 
 def test_there_are_skills_to_check():
     """Without this, a glob that matched nothing would pass the test below."""
-    assert len(SKILLS) >= 3
+    assert {p.parent.name for p in SKILLS} == {
+        "job-package", "job-scan-merge", "job-followup"
+    }, "a skill appeared or moved; the sweep below only covers what it finds"
 
 
 def test_no_skill_puts_advert_text_on_a_record_command_line():
@@ -71,3 +82,24 @@ def test_the_guard_survives_a_line_break(tmp_path):
         if "record.py" in line and any(f in line for f in UNTRUSTED_FLAGS)
     ]
     assert offending, "a wrapped command hid the flags from the guard"
+
+
+def test_no_skill_builds_a_yaml_file_with_a_shell(tmp_path):
+    """The heredoc is the bypass that matters.
+
+    The instruction is now "write a YAML file", and the obvious shell way to
+    do that is `cat > rec.yaml <<EOF` with the company name inlined -- which
+    restores the identical `$(...)` execution one layer earlier, where
+    record.py never sees it. Both skills forbid it in prose; prose enforces
+    nothing.
+    """
+    offenders = [
+        f"{skill.parent.name}: {line.strip()}"
+        for skill in SKILLS
+        for line in _shell_lines(skill.read_text(encoding="utf-8"))
+        if ".yaml" in line and any(w in line for w in _SHELL_WRITERS)
+    ]
+    assert not offenders, (
+        "a YAML file for record.py must be written with a file-writing tool: "
+        + "; ".join(offenders)
+    )

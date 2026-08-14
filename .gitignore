@@ -29,3 +29,8 @@ data/profile.yaml
 # The tracked skeletons are the *.example.html files beside them.
 templates/cv_master.html
 templates/letter_master.html
+
+# Working state from the brainstorm/SDD tooling: absolute local paths and
+# a one-time localhost key that gitleaks flags. This history was rewritten
+# three times to get /Users/... out of it; this is how it stays out.
+.superpowers/
