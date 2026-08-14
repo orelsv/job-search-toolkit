@@ -135,6 +135,17 @@ def _read_fields(path: Path) -> dict:
             f"{path} 'score' must be a whole number, "
             f"got {type(score).__name__}: {score!r}"
         )
+    # YAML 1.1 reads a bare `no` as the boolean False, and every field here is
+    # a string. `response: no` therefore became False, and `False or "pending"`
+    # downstream recorded a rejection as still pending -- so job-followup keeps
+    # chasing an answer that already arrived, and the file stops being evidence
+    # about which channels convert. `yes` was worse in the other direction: it
+    # became True, then the string "True", and the record was refused. And
+    # `language: no` is Norwegian, not a boolean at all.
+    words = {True: "yes", False: "no"}
+    for key, value in doc.items():
+        if isinstance(value, bool) and key != "score":
+            doc[key] = words[value]
     return doc
 
 

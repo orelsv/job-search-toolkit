@@ -17,10 +17,17 @@ UNTRUSTED_FLAGS = ("--company", "--role", "--job-link", "--location", "--notes")
 
 
 def _shell_lines(text: str) -> list[str]:
+    """One shell command per entry, continuations joined.
+
+    Splitting on physical lines made this guard useless: the pre-fix Step 6
+    was caught only because `--company` happened to sit on the same line as
+    `record.py`. Moving one backslash past it — the shape docs/WORKFLOW.md
+    already uses — walked the identical command straight through.
+    """
     return [
         line
         for block in re.findall(r"```bash\n(.*?)```", text, re.S)
-        for line in block.splitlines()
+        for line in block.replace("\\\n", " ").splitlines()
     ]
 
 
@@ -40,3 +47,27 @@ def test_no_skill_puts_advert_text_on_a_record_command_line():
         "advert text must reach record.py through --from-file, not a flag: "
         + "; ".join(offenders)
     )
+
+
+def test_the_guard_survives_a_line_break(tmp_path):
+    """The review broke the first version of this file with one backslash.
+
+    A physical-line grep caught the pre-fix Step 6 by luck. The identical
+    command, wrapped the way docs/WORKFLOW.md wraps it, walked through.
+    """
+    skill = tmp_path / "job-package" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text(
+        "```bash\n"
+        "uv run python scripts/record.py \\\n"
+        '  --company "..." --role "..." --status applied\n'
+        "```\n",
+        encoding="utf-8",
+    )
+
+    lines = _shell_lines(skill.read_text(encoding="utf-8"))
+    offending = [
+        line for line in lines
+        if "record.py" in line and any(f in line for f in UNTRUSTED_FLAGS)
+    ]
+    assert offending, "a wrapped command hid the flags from the guard"

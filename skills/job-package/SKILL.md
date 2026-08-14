@@ -137,16 +137,24 @@ Then the record, ready to run **after** they have applied.
 
 The company name, the role and the link all come from a job advert: text a
 stranger wrote. None of them may be interpolated into a command line — not even
-one you merely hand over for the user to paste. I reproduced both attacks
-against the flag form this step used to carry: `Acme $(touch …) GmbH` ran the
-substitution and then recorded the name with the payload silently gone, so
-nothing on screen said anything had happened; separately, a name carrying one
-`"` injected `--force` and turned the duplicate guard's `exit 1` into a second
-recorded application. Quoting the value stops neither.
+one you merely hand over for the user to paste. Three attacks were reproduced
+against the flag form this step used to carry:
 
-So write `$DIR/record.yaml` **with your file-writing tool** — never a shell
-heredoc, `printf` or `echo`. `applications/` is already git-ignored. Resolve
-`$DIR` yourself: nothing expands a shell variable inside a YAML file.
+- `Acme $(touch …) GmbH` ran the substitution, then recorded the name with the
+  payload silently gone — nothing on screen said anything had happened.
+- A name carrying one `"` injected `--force`, turning the duplicate guard's
+  `exit 1` into a second recorded application.
+- The same single `"` injected `--applications /somewhere/else.yaml`. The CLI
+  printed `recorded:` and exited 0 while the application was written somewhere
+  the user never looks. **The worst of the three: it reports success and the
+  record is not there.**
+
+Quoting the value stops none of them.
+
+So write `record.yaml` **inside the package directory** with your file-writing
+tool — never a shell heredoc, `printf` or `echo`. `applications/` is already
+git-ignored. Write every path in it out in full: nothing expands a shell
+variable inside a YAML file.
 
 ```yaml
 company: Example GmbH
@@ -167,11 +175,17 @@ they send it later. Omitting it is worse than a stale date: the row records as
 `date_applied: null`, `job-followup` has no age for it, and it never comes back
 up as needing a follow-up.
 
-Then one command, whose only argument is a path you chose:
+Then one command, whose only argument is a path you chose. **Write the path
+out in full** — `$DIR` is a variable from step 4's block, and the user runs
+this later, usually in a new shell, where it expands to nothing and the command
+fails with `file not found: /record.yaml`:
 
 ```bash
-uv run python scripts/record.py --from-file "$DIR/record.yaml"
+uv run python scripts/record.py \
+  --from-file applications/2026-08-13_example/record.yaml
 ```
 
 Do not run it yourself — it records that an application was sent, and only the
-user knows whether it was.
+user knows whether it was. Tell them, in the hand-over list, that
+`date_applied` in that file says today: if they send it on a later day they
+change that one line first, or `job-followup` starts counting early.

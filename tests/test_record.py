@@ -653,3 +653,56 @@ def test_a_newline_in_a_company_name_cannot_forge_a_commit_line(tmp_path: Path):
     assert "\ntrack:" not in message         # but not as a second log entry
     rows = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"]
     assert rows[0]["company"] == hostile     # the row itself is untouched
+
+
+def test_a_bare_no_in_a_file_is_the_word_not_a_boolean(tmp_path: Path):
+    """YAML 1.1 reads `no` as False, and every field here is a string.
+
+    Recorded as `pending`, a rejection is chased by job-followup forever and
+    the file stops being evidence about which channels convert.
+    """
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "rec.yaml",
+        "company: Example GmbH\nrole: SOC Analyst\nstatus: rejected\n"
+        "response: no\nlanguage: no\n",
+    )
+
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+
+    row = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"][0]
+    assert row["response"] == "no"
+    assert row["language"] == "no", "Norwegian, not a boolean"
+
+
+def test_a_bare_yes_in_a_file_is_accepted_rather_than_refused(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "rec.yaml",
+        "company: Example GmbH\nrole: SOC Analyst\nstatus: interview\nresponse: yes\n",
+    )
+
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+    row = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"][0]
+    assert row["response"] == "yes"
+
+
+def test_a_boolean_score_is_still_refused(tmp_path: Path):
+    """The coercion must not rescue a field where a boolean is meaningless."""
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "rec.yaml",
+        "company: Example GmbH\nrole: SOC Analyst\nstatus: lead\nscore: yes\n",
+    )
+
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 2
+    assert "whole number" in r.stderr
