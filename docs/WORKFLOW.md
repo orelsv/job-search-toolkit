@@ -152,6 +152,13 @@ uv run python scripts/record.py \
 This appends to `data/applications.yaml` and commits it. The commit is the
 audit trail: what was sent where, when, and which files went with it.
 
+**The flags above are for you, typing a name you already trust.** A model
+filling this in from a job advert must use `--from-file` instead: a company
+name carrying `$(…)` executes, and one carrying a single `"` can inject
+`--force` or redirect `--applications` so the CLI reports success while the
+record lands somewhere you never look. All three were reproduced. The
+`job-package` skill is written that way; this section is not the model's path.
+
 **The file is machine-owned.** `record.py` rewrites it whole on every entry,
 from the fields the model knows. Anything else you put there by hand — an
 extra key like `interview_date`, or a comment — is gone after the next

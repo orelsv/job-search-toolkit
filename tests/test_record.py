@@ -484,6 +484,22 @@ def test_from_file_combined_with_flags_is_a_usage_error(tmp_path: Path):
     assert r.returncode == 2
 
 
+def test_the_conflict_message_names_flags_that_exist(tmp_path: Path):
+    """`--date` and `--doc` do not match their argparse dests.
+
+    Naming `--date-applied` or `--docs` sends the user to delete a flag they
+    cannot find in the command they were handed.
+    """
+    fields = _write(tmp_path / "rec.yaml",
+                    "company: Example GmbH\nrole: SOC Analyst\nstatus: applied\n")
+    r = _run(["--from-file", str(fields), "--date", "2026-08-13",
+              "--doc", "cv.pdf", "--no-commit"])
+    assert r.returncode == 2
+    assert "--date," in r.stderr and "--doc" in r.stderr
+    assert "--date-applied" not in r.stderr
+    assert "--docs" not in r.stderr
+
+
 def test_from_file_with_an_unknown_field_exits_two(tmp_path: Path):
     apps = _write(tmp_path / "apps.yaml", "applications: []\n")
     aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
@@ -637,3 +653,94 @@ def test_a_newline_in_a_company_name_cannot_forge_a_commit_line(tmp_path: Path):
     assert "\ntrack:" not in message         # but not as a second log entry
     rows = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"]
     assert rows[0]["company"] == hostile     # the row itself is untouched
+
+
+def test_a_bare_no_in_a_file_is_the_word_not_a_boolean(tmp_path: Path):
+    """YAML 1.1 reads `no` as False, and every field here is a string.
+
+    Recorded as `pending`, a rejection is chased by job-followup forever and
+    the file stops being evidence about which channels convert.
+    """
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "rec.yaml",
+        "company: Example GmbH\nrole: SOC Analyst\nstatus: rejected\n"
+        "response: no\nlanguage: no\n",
+    )
+
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+
+    row = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"][0]
+    assert row["response"] == "no"
+    assert row["language"] == "no", "Norwegian, not a boolean"
+
+
+def test_a_bare_yes_in_a_file_is_accepted_rather_than_refused(tmp_path: Path):
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "rec.yaml",
+        "company: Example GmbH\nrole: SOC Analyst\nstatus: interview\nresponse: yes\n",
+    )
+
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+    row = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"][0]
+    assert row["response"] == "yes"
+
+
+def test_a_boolean_score_is_still_refused(tmp_path: Path):
+    """The coercion must not rescue a field where a boolean is meaningless."""
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "rec.yaml",
+        "company: Example GmbH\nrole: SOC Analyst\nstatus: lead\nscore: yes\n",
+    )
+
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 2
+    assert "whole number" in r.stderr
+
+
+def test_a_company_whose_name_yaml_reads_as_a_boolean_survives(tmp_path: Path):
+    """On Holding AG is a real Zurich company that hires security roles.
+
+    YAML 1.1 resolves eleven bare words to booleans. An earlier fix mapped
+    them all back to "yes"/"no", which is right for `response` and a guess
+    for a free-text field. Not resolving the tag keeps the word as written.
+    """
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "rec.yaml",
+        "company: On\nrole: Security Engineer\nstatus: applied\n",
+    )
+
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 0, r.stderr
+
+    row = yaml.safe_load(apps.read_text(encoding="utf-8"))["applications"][0]
+    assert row["company"] == "On"
+
+
+def test_a_response_of_on_is_refused_rather_than_read_as_yes(tmp_path: Path):
+    """`on` is not one of the three answers, and guessing which it meant is
+    exactly the kind of help that records the wrong thing."""
+    apps = _write(tmp_path / "apps.yaml", "applications: []\n")
+    aliases = _write(tmp_path / "aliases.yaml", "groups: []\n")
+    fields = _write(
+        tmp_path / "rec.yaml",
+        "company: Example GmbH\nrole: SOC Analyst\nstatus: applied\nresponse: on\n",
+    )
+
+    r = _run(["--from-file", str(fields), "--applications", str(apps),
+              "--aliases", str(aliases), "--no-commit"])
+    assert r.returncode == 2
+    assert "response" in r.stderr
