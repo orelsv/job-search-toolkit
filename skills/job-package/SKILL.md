@@ -174,11 +174,18 @@ docs:
   - "applications/2026-08-13_example/letter.pdf"
 ```
 
-**Quote every value that came from the advert**, as above. Unquoted, a
-company name carrying a newline writes further keys into the file — a forged
-`response` or `notes` lands in your tracker, and `record.py` accepts it
-because those keys are legal. Quoting also keeps a name that YAML would
-otherwise read as something else: bare `On` is a real company and a boolean.
+**Do not build this file by substituting into that template.** Write each
+value as data with your file-writing tool. The quotes above are for reading,
+not for safety: a name carrying `"` rebalances them and writes further keys
+into the file — a security pass forged `response: no` that way, through a
+quoted template, and the row looked completely ordinary afterwards. Only
+allowlisted keys can land, so the damage is a wrong entry in your own tracker
+rather than a shell — but it is the same lesson as the command line one step
+above. **Escaping a stranger's text at the point where you assemble a line is
+the pattern that keeps failing.** Assemble nothing; write values.
+
+Quoting still earns its place for reading: bare `On` is both a real company
+and a YAML boolean, and a name with a newline is unreadable unquoted.
 
 `date_applied` is the day the user applies, which need not be the day you write
 the file. Today's date is the honest default, and they change that one line if
